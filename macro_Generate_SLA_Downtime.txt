@@ -1,0 +1,841 @@
+Option Explicit
+
+Sub Generate_SLA_Downtime()
+
+    Dim wb As Workbook
+    Dim wsOut As Worksheet
+    Dim inputDate As Date
+    Dim userInput As String
+    Dim weekNumber As Long
+
+    Dim scWeek As Worksheet
+    Dim scMonth As Worksheet
+    Dim scQtr As Worksheet
+    Dim scYear As Worksheet
+    Dim scRolling As Worksheet
+
+    Dim avWeek As Worksheet
+    Dim avMonth As Worksheet
+    Dim avQtr As Worksheet
+    Dim avYear As Worksheet
+    Dim avRolling As Worksheet
+
+    Dim scWeekCol As Long
+    Dim scMonthCol As Long
+    Dim scQtrCol As Long
+    Dim scYearCol As Long
+    Dim scRollingCol As Long
+
+    Dim avWeekCol As Long
+    Dim avMonthCol As Long
+    Dim avQtrCol As Long
+    Dim avYearCol As Long
+    Dim avRollingCol As Long
+
+    Set wb = ThisWorkbook
+
+    userInput = InputBox("Enter date (DD-MM-YYYY):", "Generate SLA Output")
+
+    If Trim(userInput) = "" Then Exit Sub
+
+    If Not IsValidDateInput(userInput, inputDate) Then
+        MsgBox "Invalid date." & vbCrLf & _
+               "Please enter date in DD-MM-YYYY format.", vbCritical
+        Exit Sub
+    End If
+
+    Set scWeek = GetSheet(wb, "1. Week SC SA")
+    Set scMonth = GetSheet(wb, "2. Month SC SA")
+    Set scQtr = GetSheet(wb, "2. Qtr SC SA")
+    Set scYear = GetSheet(wb, "3. Year SC SA")
+    Set scRolling = GetSheet(wb, "4. Rolling 12 Mo SC SA")
+
+    Set avWeek = GetSheet(wb, "1. Week AV and Other SA")
+    Set avMonth = GetSheet(wb, "2. Month AV and Other SA (REV)")
+    Set avQtr = GetSheet(wb, "2. Qtr AV and Other SA (REV)")
+    Set avYear = GetSheet(wb, "3. Year AV and Other SA")
+    Set avRolling = GetSheet(wb, "4. Rolling 12 Mos AV and Other ")
+
+    If scWeek Is Nothing Then
+        MsgBox "Missing sheet: 1. Week SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If scMonth Is Nothing Then
+        MsgBox "Missing sheet: 2. Month SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If scQtr Is Nothing Then
+        MsgBox "Missing sheet: 2. Qtr SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If scYear Is Nothing Then
+        MsgBox "Missing sheet: 3. Year SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If scRolling Is Nothing Then
+        MsgBox "Missing sheet: 4. Rolling 12 Mo SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If avWeek Is Nothing Then
+        MsgBox "Missing sheet: 1. Week AV and Other SA", vbCritical
+        Exit Sub
+    End If
+
+    If avMonth Is Nothing Then
+        MsgBox "Missing sheet: 2. Month AV and Other SA (REV)", vbCritical
+        Exit Sub
+    End If
+
+    If avQtr Is Nothing Then
+        MsgBox "Missing sheet: 2. Qtr AV and Other SA (REV)", vbCritical
+        Exit Sub
+    End If
+
+    If avYear Is Nothing Then
+        MsgBox "Missing sheet: 3. Year AV and Other SA", vbCritical
+        Exit Sub
+    End If
+
+    If avRolling Is Nothing Then
+        MsgBox "Missing sheet: 4. Rolling 12 Mos AV and Other ", vbCritical
+        Exit Sub
+    End If
+
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    Application.DisplayAlerts = False
+
+    On Error GoTo ErrorHandler
+
+    Application.Calculate
+
+    scWeekCol = FindDateColumn(scWeek, inputDate)
+    scMonthCol = FindDateColumn(scMonth, inputDate)
+    scQtrCol = FindDateColumn(scQtr, inputDate)
+    scYearCol = FindDateColumn(scYear, inputDate)
+    scRollingCol = FindDateColumn(scRolling, inputDate)
+
+    avWeekCol = FindDateColumn(avWeek, inputDate)
+    avMonthCol = FindDateColumn(avMonth, inputDate)
+    avQtrCol = FindDateColumn(avQtr, inputDate)
+    avYearCol = FindDateColumn(avYear, inputDate)
+    avRollingCol = FindDateColumn(avRolling, inputDate)
+
+    If scWeekCol = 0 Then
+        MsgBox "Date not found in 1. Week SC SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If scMonthCol = 0 Then
+        MsgBox "Date not found in 2. Month SC SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If scQtrCol = 0 Then
+        MsgBox "Date not found in 2. Qtr SC SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If scYearCol = 0 Then
+        MsgBox "Date not found in 3. Year SC SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If scRollingCol = 0 Then
+        MsgBox "Date not found in 4. Rolling 12 Mo SC SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If avWeekCol = 0 Then
+        MsgBox "Date not found in 1. Week AV and Other SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If avMonthCol = 0 Then
+        MsgBox "Date not found in 2. Month AV and Other SA (REV).", vbCritical
+        GoTo CleanExit
+    End If
+
+    If avQtrCol = 0 Then
+        MsgBox "Date not found in 2. Qtr AV and Other SA (REV).", vbCritical
+        GoTo CleanExit
+    End If
+
+    If avYearCol = 0 Then
+        MsgBox "Date not found in 3. Year AV and Other SA.", vbCritical
+        GoTo CleanExit
+    End If
+
+    If avRollingCol = 0 Then
+        MsgBox "Date not found in 4. Rolling 12 Mos AV and Other.", vbCritical
+        GoTo CleanExit
+    End If
+
+    weekNumber = WorksheetFunction.IsoWeekNum(inputDate)
+
+    On Error Resume Next
+    wb.Worksheets("SLA Output").Delete
+    On Error GoTo ErrorHandler
+
+    Set wsOut = wb.Worksheets.Add(Before:=wb.Worksheets(1))
+    wsOut.Name = "SLA Output"
+
+    CreateOutputLayout wsOut, weekNumber
+
+    PopulateAVOutput wsOut, _
+                     avWeek, avMonth, avQtr, avYear, avRolling, _
+                     avWeekCol, avMonthCol, avQtrCol, avYearCol, avRollingCol
+
+    PopulateSCOutput wsOut, _
+                     scWeek, scMonth, scQtr, scYear, scRolling, _
+                     scWeekCol, scMonthCol, scQtrCol, scYearCol, scRollingCol
+
+    ApplyOutputFormatting wsOut
+
+    wsOut.Activate
+
+    MsgBox "SLA Output generated successfully." & vbCrLf & vbCrLf & _
+           "Date: " & Format(inputDate, "dd-mmm-yyyy") & vbCrLf & _
+           "Week: " & weekNumber, vbInformation
+
+CleanExit:
+
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Application.DisplayAlerts = True
+
+    Exit Sub
+
+ErrorHandler:
+
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Application.DisplayAlerts = True
+
+    MsgBox "Error: " & Err.Description, vbCritical
+
+End Sub
+
+Private Function GetSheet(ByVal wb As Workbook, ByVal sheetName As String) As Worksheet
+
+    Dim ws As Worksheet
+
+    On Error Resume Next
+    Set GetSheet = wb.Worksheets(sheetName)
+    On Error GoTo 0
+
+    If Not GetSheet Is Nothing Then Exit Function
+
+    For Each ws In wb.Worksheets
+
+        If StrComp(Trim(ws.Name), Trim(sheetName), vbTextCompare) = 0 Then
+            Set GetSheet = ws
+            Exit Function
+        End If
+
+    Next ws
+
+End Function
+
+Private Function IsValidDateInput(ByVal textDate As String, ByRef resultDate As Date) As Boolean
+
+    Dim p() As String
+    Dim d As Long
+    Dim m As Long
+    Dim y As Long
+
+    On Error GoTo InvalidDate
+
+    p = Split(Trim(textDate), "-")
+
+    If UBound(p) <> 2 Then GoTo InvalidDate
+
+    If Not IsNumeric(p(0)) Then GoTo InvalidDate
+    If Not IsNumeric(p(1)) Then GoTo InvalidDate
+    If Not IsNumeric(p(2)) Then GoTo InvalidDate
+
+    d = CLng(p(0))
+    m = CLng(p(1))
+    y = CLng(p(2))
+
+    If d < 1 Or d > 31 Then GoTo InvalidDate
+    If m < 1 Or m > 12 Then GoTo InvalidDate
+    If y < 1900 Or y > 2100 Then GoTo InvalidDate
+
+    resultDate = DateSerial(y, m, d)
+
+    If Day(resultDate) <> d Then GoTo InvalidDate
+    If Month(resultDate) <> m Then GoTo InvalidDate
+    If Year(resultDate) <> y Then GoTo InvalidDate
+
+    IsValidDateInput = True
+
+    Exit Function
+
+InvalidDate:
+
+    IsValidDateInput = False
+
+End Function
+
+Private Function FindDateColumn(ByVal ws As Worksheet, ByVal targetDate As Date) As Long
+
+    Dim lastCol As Long
+    Dim c As Long
+    Dim v As Variant
+
+    lastCol = ws.Cells(3, ws.Columns.count).End(xlToLeft).Column
+
+    For c = 2 To lastCol
+
+        v = ws.Cells(3, c).Value
+
+        If IsDate(v) Then
+
+            If CLng(CDate(v)) = CLng(targetDate) Then
+                FindDateColumn = c
+                Exit Function
+            End If
+
+        End If
+
+    Next c
+
+    FindDateColumn = 0
+
+End Function
+
+Private Sub CreateOutputLayout(ByVal ws As Worksheet, ByVal weekNumber As Long)
+
+    ws.Cells.Clear
+
+    ws.Cells(1, 1).Value = "SOLUTIONS / SERVICES"
+    ws.Cells(1, 2).Value = "Week " & weekNumber
+    ws.Cells(1, 3).Value = "Month to Date"
+    ws.Cells(1, 4).Value = "Qtr to Date"
+    ws.Cells(1, 5).Value = "Year to Date"
+    ws.Cells(1, 6).Value = "Rolling 12 Months"
+
+    ws.Cells(3, 1).Value = "AirVantage Platform"
+    ws.Cells(4, 1).Value = "• SIM and Connectivity Management"
+    ws.Cells(5, 1).Value = "• Device Management"
+    ws.Cells(6, 1).Value = "• AirVantage UI / API"
+    ws.Cells(7, 1).Value = "• Cloud Connector Data Push"
+    ws.Cells(8, 1).Value = "Smart Connectivity Overall (Weighted Avg)"
+    ws.Cells(9, 1).Value = "Advanced"
+    ws.Cells(10, 1).Value = "Essentials1"
+    ws.Cells(11, 1).Value = "Essentials2"
+    ws.Cells(12, 1).Value = "Essentials3"
+    ws.Cells(13, 1).Value = "Essentials4"
+    ws.Cells(14, 1).Value = "Essentials5"
+    ws.Cells(15, 1).Value = "Premium Services"
+    ws.Cells(16, 1).Value = "Carrier+ NAM"
+    ws.Cells(17, 1).Value = "Carrier+ EMEA"
+    ws.Cells(18, 1).Value = "Broadband Access"
+    ws.Cells(19, 1).Value = "ALMS"
+    ws.Cells(20, 1).Value = "AirLink Mobility Manager"
+
+    ws.Cells(1, 9).Value = "SOLUTIONS / SERVICES"
+    ws.Cells(1, 10).Value = "Week " & weekNumber
+    ws.Cells(1, 11).Value = "Month to Date"
+    ws.Cells(1, 12).Value = "Qtr to Date"
+    ws.Cells(1, 13).Value = "Year to Date"
+    ws.Cells(1, 14).Value = "Rolling 12 Months"
+
+    ws.Cells(2, 9).Value = "SC OVERALL (Weighted)"
+
+    ws.Cells(3, 9).Value = "• DATA"
+    ws.Cells(4, 9).Value = "• SMS"
+    ws.Cells(5, 9).Value = "• VOICE"
+
+    ws.Cells(6, 9).Value = "ADVANCED"
+    ws.Cells(7, 9).Value = "• DATA"
+    ws.Cells(8, 9).Value = "• SMS"
+    ws.Cells(9, 9).Value = "• VOICE"
+
+    ws.Cells(10, 9).Value = "ESSENTIALS1"
+    ws.Cells(11, 9).Value = "• DATA"
+    ws.Cells(12, 9).Value = "• SMS"
+    ws.Cells(13, 9).Value = "• VOICE"
+
+    ws.Cells(14, 9).Value = "ESSENTIALS2"
+    ws.Cells(15, 9).Value = "• DATA"
+    ws.Cells(16, 9).Value = "• SMS"
+    ws.Cells(17, 9).Value = "• VOICE"
+
+    ws.Cells(18, 9).Value = "ESSENTIALS3"
+    ws.Cells(19, 9).Value = "• DATA"
+    ws.Cells(20, 9).Value = "• SMS"
+    ws.Cells(21, 9).Value = "• VOICE"
+
+    ws.Cells(22, 9).Value = "ESSENTIALS4"
+    ws.Cells(23, 9).Value = "• DATA"
+
+    ws.Cells(24, 9).Value = "ESSENTIALS5"
+    ws.Cells(25, 9).Value = "• DATA"
+    ws.Cells(26, 9).Value = "• SMS"
+    ws.Cells(27, 9).Value = "• VOICE"
+
+    ws.Cells(28, 9).Value = "Premium Service"
+    ws.Cells(29, 9).Value = "• DATA"
+
+    ws.Cells(31, 1).Value = "NOTES for the week:" & vbCrLf & vbCrLf & _
+                            "No Movement this Week"
+
+    ws.Cells(31, 9).Value = "NOTES for the week:" & vbCrLf & vbCrLf & _
+                            "As there was no downtime, there was no change with the overall report"
+
+End Sub
+
+Private Sub PopulateAVOutput( _
+    ByVal wsOut As Worksheet, _
+    ByVal wsWeek As Worksheet, _
+    ByVal wsMonth As Worksheet, _
+    ByVal wsQtr As Worksheet, _
+    ByVal wsYear As Worksheet, _
+    ByVal wsRolling As Worksheet, _
+    ByVal weekCol As Long, _
+    ByVal monthCol As Long, _
+    ByVal qtrCol As Long, _
+    ByVal yearCol As Long, _
+    ByVal rollingCol As Long)
+
+    WriteAVRow wsOut, 3, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 33, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 4, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 34, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 5, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 35, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 6, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 36, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 7, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 37, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteAVRow wsOut, 9, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 40, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 10, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 41, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 11, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 42, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 12, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 43, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 13, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 44, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 14, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 45, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteAVRow wsOut, 15, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 46, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteAVRow wsOut, 16, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 48, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 17, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 49, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 18, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 50, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 19, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 51, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteAVRow wsOut, 20, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 52, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    CalculateSmartConnectivityAverage wsOut
+
+End Sub
+
+Private Sub WriteAVRow( _
+    ByVal wsOut As Worksheet, _
+    ByVal outputRow As Long, _
+    ByVal wsWeek As Worksheet, _
+    ByVal wsMonth As Worksheet, _
+    ByVal wsQtr As Worksheet, _
+    ByVal wsYear As Worksheet, _
+    ByVal wsRolling As Worksheet, _
+    ByVal sourceRow As Long, _
+    ByVal weekCol As Long, _
+    ByVal monthCol As Long, _
+    ByVal qtrCol As Long, _
+    ByVal yearCol As Long, _
+    ByVal rollingCol As Long)
+
+    wsOut.Cells(outputRow, 2).Value = GetValue(wsWeek.Cells(sourceRow, weekCol).Value)
+    wsOut.Cells(outputRow, 3).Value = GetValue(wsMonth.Cells(sourceRow, monthCol).Value)
+    wsOut.Cells(outputRow, 4).Value = GetValue(wsQtr.Cells(sourceRow, qtrCol).Value)
+    wsOut.Cells(outputRow, 5).Value = GetValue(wsYear.Cells(sourceRow, yearCol).Value)
+    wsOut.Cells(outputRow, 6).Value = GetValue(wsRolling.Cells(sourceRow, rollingCol).Value)
+
+End Sub
+
+Private Sub CalculateSmartConnectivityAverage(ByVal wsOut As Worksheet)
+
+    Dim c As Long
+    Dim total As Double
+    Dim count As Long
+    Dim r As Long
+
+    For c = 2 To 6
+
+        total = 0
+        count = 0
+
+        For r = 9 To 15
+
+            If IsNumeric(wsOut.Cells(r, c).Value) Then
+                total = total + CDbl(wsOut.Cells(r, c).Value)
+                count = count + 1
+            End If
+
+        Next r
+
+        If count > 0 Then
+            wsOut.Cells(8, c).Value = total / count
+        Else
+            wsOut.Cells(8, c).Value = ""
+        End If
+
+    Next c
+
+End Sub
+
+Private Sub PopulateSCOutput( _
+    ByVal wsOut As Worksheet, _
+    ByVal wsWeek As Worksheet, _
+    ByVal wsMonth As Worksheet, _
+    ByVal wsQtr As Worksheet, _
+    ByVal wsYear As Worksheet, _
+    ByVal wsRolling As Worksheet, _
+    ByVal weekCol As Long, _
+    ByVal monthCol As Long, _
+    ByVal qtrCol As Long, _
+    ByVal yearCol As Long, _
+    ByVal rollingCol As Long)
+
+    WriteSCDataRow wsOut, 3, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, _
+                   37, 41, 45, 49, 53, 55, 59, _
+                   weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCDataRow wsOut, 4, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, _
+                   38, 42, 46, 50, 0, 56, 0, _
+                   weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCDataRow wsOut, 5, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, _
+                   39, 43, 47, 51, 0, 57, 0, _
+                   weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 7, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 37, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 8, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 38, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 9, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 39, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 11, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 41, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 12, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 42, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 13, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 43, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 15, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 45, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 16, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 46, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 17, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 47, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 19, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 49, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 20, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 50, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 21, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 51, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 23, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 53, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 25, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 55, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 26, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 56, weekCol, monthCol, qtrCol, yearCol, rollingCol
+    WriteSCSingleRow wsOut, 27, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 57, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+    WriteSCSingleRow wsOut, 29, wsWeek, wsMonth, wsQtr, wsYear, wsRolling, 59, weekCol, monthCol, qtrCol, yearCol, rollingCol
+
+End Sub
+
+Private Sub WriteSCDataRow( _
+    ByVal wsOut As Worksheet, _
+    ByVal outputRow As Long, _
+    ByVal wsWeek As Worksheet, _
+    ByVal wsMonth As Worksheet, _
+    ByVal wsQtr As Worksheet, _
+    ByVal wsYear As Worksheet, _
+    ByVal wsRolling As Worksheet, _
+    ByVal r1 As Long, _
+    ByVal r2 As Long, _
+    ByVal r3 As Long, _
+    ByVal r4 As Long, _
+    ByVal r5 As Long, _
+    ByVal r6 As Long, _
+    ByVal r7 As Long, _
+    ByVal weekCol As Long, _
+    ByVal monthCol As Long, _
+    ByVal qtrCol As Long, _
+    ByVal yearCol As Long, _
+    ByVal rollingCol As Long)
+
+    wsOut.Cells(outputRow, 10).Value = AverageSC(wsWeek, weekCol, r1, r2, r3, r4, r5, r6, r7)
+    wsOut.Cells(outputRow, 11).Value = AverageSC(wsMonth, monthCol, r1, r2, r3, r4, r5, r6, r7)
+    wsOut.Cells(outputRow, 12).Value = AverageSC(wsQtr, qtrCol, r1, r2, r3, r4, r5, r6, r7)
+    wsOut.Cells(outputRow, 13).Value = AverageSC(wsYear, yearCol, r1, r2, r3, r4, r5, r6, r7)
+    wsOut.Cells(outputRow, 14).Value = AverageSC(wsRolling, rollingCol, r1, r2, r3, r4, r5, r6, r7)
+
+End Sub
+
+Private Sub WriteSCSingleRow( _
+    ByVal wsOut As Worksheet, _
+    ByVal outputRow As Long, _
+    ByVal wsWeek As Worksheet, _
+    ByVal wsMonth As Worksheet, _
+    ByVal wsQtr As Worksheet, _
+    ByVal wsYear As Worksheet, _
+    ByVal wsRolling As Worksheet, _
+    ByVal sourceRow As Long, _
+    ByVal weekCol As Long, _
+    ByVal monthCol As Long, _
+    ByVal qtrCol As Long, _
+    ByVal yearCol As Long, _
+    ByVal rollingCol As Long)
+
+    wsOut.Cells(outputRow, 10).Value = GetValue(wsWeek.Cells(sourceRow, weekCol).Value)
+    wsOut.Cells(outputRow, 11).Value = GetValue(wsMonth.Cells(sourceRow, monthCol).Value)
+    wsOut.Cells(outputRow, 12).Value = GetValue(wsQtr.Cells(sourceRow, qtrCol).Value)
+    wsOut.Cells(outputRow, 13).Value = GetValue(wsYear.Cells(sourceRow, yearCol).Value)
+    wsOut.Cells(outputRow, 14).Value = GetValue(wsRolling.Cells(sourceRow, rollingCol).Value)
+
+End Sub
+
+Private Function AverageSC( _
+    ByVal ws As Worksheet, _
+    ByVal col As Long, _
+    ByVal r1 As Long, _
+    ByVal r2 As Long, _
+    ByVal r3 As Long, _
+    ByVal r4 As Long, _
+    ByVal r5 As Long, _
+    ByVal r6 As Long, _
+    ByVal r7 As Long) As Double
+
+    Dim total As Double
+    Dim count As Long
+
+    AddSCValue ws, col, r1, total, count
+    AddSCValue ws, col, r2, total, count
+    AddSCValue ws, col, r3, total, count
+    AddSCValue ws, col, r4, total, count
+    AddSCValue ws, col, r5, total, count
+    AddSCValue ws, col, r6, total, count
+    AddSCValue ws, col, r7, total, count
+
+    If count > 0 Then
+        AverageSC = total / count
+    Else
+        AverageSC = 1
+    End If
+
+End Function
+
+Private Sub AddSCValue( _
+    ByVal ws As Worksheet, _
+    ByVal col As Long, _
+    ByVal rowNumber As Long, _
+    ByRef total As Double, _
+    ByRef count As Long)
+
+    If rowNumber <= 0 Then Exit Sub
+
+    If IsNumeric(ws.Cells(rowNumber, col).Value) Then
+        total = total + CDbl(ws.Cells(rowNumber, col).Value)
+        count = count + 1
+    End If
+
+End Sub
+
+Private Function GetValue(ByVal v As Variant) As Variant
+
+    If IsError(v) Then
+        GetValue = ""
+    ElseIf IsNumeric(v) Then
+        GetValue = CDbl(v)
+    ElseIf Trim(CStr(v)) = "" Then
+        GetValue = ""
+    Else
+        GetValue = v
+    End If
+
+End Function
+
+Private Sub ApplyOutputFormatting(ByVal ws As Worksheet)
+
+    Dim c As Range
+    Dim rng As Range
+
+    Dim blueColor As Long
+    Dim lightBlueColor As Long
+    Dim greenColor As Long
+    Dim orangeColor As Long
+    Dim redColor As Long
+    Dim yellowColor As Long
+
+    blueColor = RGB(0, 112, 192)
+    lightBlueColor = RGB(97, 203, 243)
+    greenColor = RGB(0, 176, 80)
+    orangeColor = RGB(255, 192, 0)
+    redColor = RGB(255, 0, 0)
+    yellowColor = RGB(255, 255, 0)
+
+    ws.Cells.Font.Name = "Calibri"
+    ws.Cells.Font.Size = 11
+    ws.Cells.VerticalAlignment = xlCenter
+
+    ws.Columns("A").ColumnWidth = 38
+    ws.Columns("B:F").ColumnWidth = 15
+    ws.Columns("G:H").ColumnWidth = 3
+    ws.Columns("I").ColumnWidth = 31
+    ws.Columns("J:N").ColumnWidth = 15
+
+    ws.Rows("1:29").RowHeight = 20
+    ws.Rows(1).RowHeight = 28
+    ws.Rows(31).RowHeight = 100
+
+    ws.Range("A1:F1").Interior.Color = blueColor
+    ws.Range("A1:F1").Font.Color = RGB(255, 255, 255)
+    ws.Range("A1:F1").Font.Bold = True
+    ws.Range("A1:F1").HorizontalAlignment = xlCenter
+    ws.Range("A1").HorizontalAlignment = xlLeft
+
+    ws.Range("A2:F2").Interior.Color = blueColor
+
+    ws.Range("I1:N1").Interior.Color = blueColor
+    ws.Range("I1:N1").Font.Color = RGB(255, 255, 255)
+    ws.Range("I1:N1").Font.Bold = True
+    ws.Range("I1:N1").HorizontalAlignment = xlCenter
+    ws.Range("I1").HorizontalAlignment = xlLeft
+
+    ws.Range("A3:A20").Interior.Color = blueColor
+    ws.Range("A3:A20").Font.Color = RGB(255, 255, 255)
+
+    ws.Range("A3").Interior.Color = lightBlueColor
+    ws.Range("A3").Font.Bold = True
+    ws.Range("A3").Font.Italic = True
+
+    ws.Range("A8").Interior.Color = lightBlueColor
+    ws.Range("A8").Font.Bold = True
+    ws.Range("A8").Font.Italic = True
+
+    ws.Range("I1:I29").Interior.Color = blueColor
+    ws.Range("I1:I29").Font.Color = RGB(255, 255, 255)
+
+    ws.Range("B3:F20").HorizontalAlignment = xlCenter
+    ws.Range("J3:N29").HorizontalAlignment = xlCenter
+
+    Set rng = ws.Range("B3:F20")
+
+    For Each c In rng
+
+        If IsNumeric(c.Value) Then
+
+            c.NumberFormat = "0.00%"
+
+            If c.Value >= 0.9994 Then
+                c.Interior.Color = greenColor
+                c.Font.Color = RGB(255, 255, 255)
+            ElseIf c.Value >= 0.9989 And c.Value <= 0.9993 Then
+                c.Interior.Color = orangeColor
+                c.Font.Color = RGB(255, 255, 255)
+            Else
+                c.Interior.Color = redColor
+                c.Font.Color = RGB(255, 255, 255)
+            End If
+
+        End If
+
+    Next c
+
+    Set rng = ws.Range("J3:N29")
+
+    For Each c In rng
+
+        If IsNumeric(c.Value) Then
+
+            c.NumberFormat = "0.00%"
+
+            If c.Value >= 0.9994 Then
+                c.Interior.Color = greenColor
+                c.Font.Color = RGB(255, 255, 255)
+            ElseIf c.Value >= 0.9989 And c.Value <= 0.9993 Then
+                c.Interior.Color = orangeColor
+                c.Font.Color = RGB(255, 255, 255)
+            Else
+                c.Interior.Color = redColor
+                c.Font.Color = RGB(255, 255, 255)
+            End If
+
+        End If
+
+    Next c
+
+    ws.Range("I2:N2").Interior.Color = blueColor
+    ws.Range("I6:N6").Interior.Color = blueColor
+    ws.Range("I10:N10").Interior.Color = blueColor
+    ws.Range("I14:N14").Interior.Color = blueColor
+    ws.Range("I18:N18").Interior.Color = blueColor
+    ws.Range("I22:N22").Interior.Color = blueColor
+    ws.Range("I24:N24").Interior.Color = blueColor
+    ws.Range("I28:N28").Interior.Color = blueColor
+
+    ws.Range("I2:N2").Font.Color = RGB(255, 255, 255)
+    ws.Range("I6:N6").Font.Color = RGB(255, 255, 255)
+    ws.Range("I10:N10").Font.Color = RGB(255, 255, 255)
+    ws.Range("I14:N14").Font.Color = RGB(255, 255, 255)
+    ws.Range("I18:N18").Font.Color = RGB(255, 255, 255)
+    ws.Range("I22:N22").Font.Color = RGB(255, 255, 255)
+    ws.Range("I24:N24").Font.Color = RGB(255, 255, 255)
+    ws.Range("I28:N28").Font.Color = RGB(255, 255, 255)
+
+    ws.Range("I2:N2").Font.Bold = True
+    ws.Range("I6:N6").Font.Bold = True
+    ws.Range("I10:N10").Font.Bold = True
+    ws.Range("I14:N14").Font.Bold = True
+    ws.Range("I18:N18").Font.Bold = True
+    ws.Range("I22:N22").Font.Bold = True
+    ws.Range("I24:N24").Font.Bold = True
+    ws.Range("I28:N28").Font.Bold = True
+
+    ws.Range("I2:N2").HorizontalAlignment = xlLeft
+    ws.Range("I6:N6").HorizontalAlignment = xlLeft
+    ws.Range("I10:N10").HorizontalAlignment = xlLeft
+    ws.Range("I14:N14").HorizontalAlignment = xlLeft
+    ws.Range("I18:N18").HorizontalAlignment = xlLeft
+    ws.Range("I22:N22").HorizontalAlignment = xlLeft
+    ws.Range("I24:N24").HorizontalAlignment = xlLeft
+    ws.Range("I28:N28").HorizontalAlignment = xlLeft
+
+    With ws.Range("A1:F20").Borders
+        .LineStyle = xlContinuous
+        .Weight = xlThin
+        .Color = RGB(255, 255, 255)
+    End With
+
+    With ws.Range("I1:N29").Borders
+        .LineStyle = xlContinuous
+        .Weight = xlThin
+        .Color = RGB(255, 255, 255)
+    End With
+
+    ws.Range("A31").Value = "NOTES for the week:" & vbCrLf & vbCrLf & _
+                            "No Movement this Week"
+
+    ws.Range("I31").Value = "NOTES for the week:" & vbCrLf & vbCrLf & _
+                            "As there was no downtime, there was no change with the overall report"
+
+    ws.Range("A31").Interior.Color = yellowColor
+    ws.Range("I31").Interior.Color = yellowColor
+
+    ws.Range("A31").Font.Bold = True
+    ws.Range("I31").Font.Bold = True
+
+    ws.Range("A31").Font.Color = RGB(0, 0, 0)
+    ws.Range("I31").Font.Color = RGB(0, 0, 0)
+
+    ws.Range("A31").WrapText = True
+    ws.Range("I31").WrapText = True
+
+    ws.Range("A31").HorizontalAlignment = xlLeft
+    ws.Range("I31").HorizontalAlignment = xlLeft
+
+    ws.Range("A31").VerticalAlignment = xlTop
+    ws.Range("I31").VerticalAlignment = xlTop
+
+    ws.Range("A31").Borders.LineStyle = xlContinuous
+    ws.Range("A31").Borders.Weight = xlThin
+    ws.Range("A31").Borders.Color = RGB(0, 0, 0)
+
+    ws.Range("I31").Borders.LineStyle = xlContinuous
+    ws.Range("I31").Borders.Weight = xlThin
+    ws.Range("I31").Borders.Color = RGB(0, 0, 0)
+
+End Sub
+

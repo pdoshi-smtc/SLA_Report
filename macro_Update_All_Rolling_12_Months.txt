@@ -1,0 +1,725 @@
+Option Explicit
+
+Sub Update_All_Rolling_12_Months()
+
+    Dim wb As Workbook
+    Dim wsDown As Worksheet
+    Dim wsSC As Worksheet
+    Dim wsAV As Worksheet
+
+    Dim lastDownRow As Long
+    Dim lastSCCol As Long
+    Dim lastAVCol As Long
+
+    Dim r As Long
+    Dim c As Long
+
+    Dim incidentDate As Date
+    Dim rollingDate As Date
+    Dim startDate As Date
+
+    Dim duration As Double
+    Dim serviceImpact As String
+    Dim servicesText As String
+
+    Dim rowDate() As Date
+    Dim rowImpact() As String
+    Dim rowServices() As String
+    Dim rowDuration() As Double
+    Dim rowValid() As Boolean
+
+    Dim oldCalculation As XlCalculation
+
+    Set wb = ThisWorkbook
+
+    Set wsDown = GetSheetByName(wb, "Downtime Entries")
+    Set wsSC = GetSheetByName(wb, "4. Rolling 12 Mo SC SA")
+    Set wsAV = GetSheetByName(wb, "4. Rolling 12 Mos AV and Other ")
+
+    If wsDown Is Nothing Then
+        MsgBox "Sheet not found: Downtime Entries", vbCritical
+        Exit Sub
+    End If
+
+    If wsSC Is Nothing Then
+        MsgBox "Sheet not found: 4. Rolling 12 Mo SC SA", vbCritical
+        Exit Sub
+    End If
+
+    If wsAV Is Nothing Then
+        MsgBox "Sheet not found: 4. Rolling 12 Mos AV and Other", vbCritical
+        Exit Sub
+    End If
+
+    On Error GoTo ErrorHandler
+
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+
+    oldCalculation = Application.Calculation
+    Application.Calculation = xlCalculationManual
+
+    lastDownRow = wsDown.Cells(wsDown.Rows.count, "B").End(xlUp).Row
+
+    lastSCCol = wsSC.Cells(3, wsSC.Columns.count).End(xlToLeft).Column
+    lastAVCol = wsAV.Cells(3, wsAV.Columns.count).End(xlToLeft).Column
+
+    ClearRollingSCData wsSC, lastSCCol
+    ClearRollingAVData wsAV, lastAVCol
+
+    ReadDowntimeRows wsDown, lastDownRow, _
+        rowDate, rowImpact, rowServices, rowDuration, rowValid
+
+    For c = 2 To lastSCCol
+
+        If IsDate(wsSC.Cells(3, c).Value) Then
+
+            rollingDate = DateValue(wsSC.Cells(3, c).Value)
+
+            If rollingDate <= Date Then
+
+                SetZeroForSCColumn wsSC, c
+
+                startDate = DateAdd("m", -12, rollingDate)
+
+                For r = 2 To lastDownRow
+
+                    If rowValid(r) Then
+
+                        incidentDate = rowDate(r)
+
+                        If incidentDate > startDate And incidentDate <= rollingDate Then
+
+                            duration = rowDuration(r)
+                            serviceImpact = rowImpact(r)
+                            servicesText = rowServices(r)
+
+                            ApplySCImpact _
+                                wsSC, _
+                                c, _
+                                serviceImpact, _
+                                servicesText, _
+                                duration
+
+                        End If
+
+                    End If
+
+                Next r
+
+            End If
+
+        End If
+
+    Next c
+
+    For c = 2 To lastAVCol
+
+        If IsDate(wsAV.Cells(3, c).Value) Then
+
+            rollingDate = DateValue(wsAV.Cells(3, c).Value)
+
+            If rollingDate <= Date Then
+
+                SetZeroForAVColumn wsAV, c
+
+                startDate = DateAdd("m", -12, rollingDate)
+
+                For r = 2 To lastDownRow
+
+                    If rowValid(r) Then
+
+                        incidentDate = rowDate(r)
+
+                        If incidentDate > startDate And incidentDate <= rollingDate Then
+
+                            duration = rowDuration(r)
+                            serviceImpact = rowImpact(r)
+                            servicesText = rowServices(r)
+
+                            ApplyAVImpact _
+                                wsAV, _
+                                c, _
+                                serviceImpact, _
+                                servicesText, _
+                                duration
+
+                        End If
+
+                    End If
+
+                Next r
+
+            End If
+
+        End If
+
+    Next c
+
+CleanExit:
+
+    Application.Calculation = oldCalculation
+    Application.Calculate
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+
+    MsgBox "Rolling 12 Month data updated successfully.", vbInformation
+
+    Exit Sub
+
+ErrorHandler:
+
+    Application.Calculation = oldCalculation
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+
+    MsgBox "Error " & Err.Number & ": " & Err.Description, vbCritical
+
+End Sub
+
+
+Private Function CleanServiceImpact(ByVal inputText As String) As String
+
+    Dim result As String
+
+    result = UCase(inputText)
+
+    result = Replace(result, Chr(160), " ")
+    result = Replace(result, vbCr, " ")
+    result = Replace(result, vbLf, " ")
+    result = Replace(result, Chr(10), " ")
+    result = Replace(result, Chr(13), " ")
+
+    result = Replace(result, "ï¿½", " ")
+    result = Replace(result, "?", " ")
+    result = Replace(result, "ï¿½", "-")
+    result = Replace(result, "ï¿½", "-")
+
+    Do While InStr(result, "  ") > 0
+        result = Replace(result, "  ", " ")
+    Loop
+
+    CleanServiceImpact = Trim(result)
+
+End Function
+
+
+Private Sub ApplySCImpact( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal serviceImpact As String, _
+    ByVal servicesText As String, _
+    ByVal duration As Double)
+
+    Dim impact As String
+    Dim hasData As Boolean
+    Dim hasSms As Boolean
+    Dim hasVoice As Boolean
+
+    impact = serviceImpact
+
+    ParseServices servicesText, hasData, hasSms, hasVoice
+
+    If InStr(1, impact, "ALL SC", vbTextCompare) > 0 Then
+
+        AddSCGroup ws, colNumber, 5, False, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 9, False, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 13, False, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 17, False, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 21, True, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 23, False, hasData, hasSms, hasVoice, duration
+        AddSCGroup ws, colNumber, 27, True, hasData, hasSms, hasVoice, duration
+
+        Exit Sub
+
+    End If
+
+    If InStr(1, impact, "ADV", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ADVANCED", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 5, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES1", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS1", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 9, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES2", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS2", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 13, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES3", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS3", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 17, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES4", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS4", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 21, True, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES5", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS5", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 23, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "PREMIUM SERVICE", vbTextCompare) > 0 Then
+        AddSCGroup ws, colNumber, 27, True, hasData, hasSms, hasVoice, duration
+    End If
+
+End Sub
+
+
+Private Sub ApplyAVImpact( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal serviceImpact As String, _
+    ByVal servicesText As String, _
+    ByVal duration As Double)
+
+    Dim impact As String
+    Dim hasData As Boolean
+    Dim hasSms As Boolean
+    Dim hasVoice As Boolean
+
+    impact = serviceImpact
+
+    If InStr(1, impact, "AIRVANTAGE PLATFORM", vbTextCompare) > 0 Then
+        AddAVDowntime ws, colNumber, 4, duration
+    End If
+
+    If InStr(1, impact, "SIM AND CONNECTIVITY MANAGEMENT", vbTextCompare) > 0 Then
+        AddAVDowntime ws, colNumber, 5, duration
+    End If
+
+    If InStr(1, impact, "DEVICE MANAGEMENT", vbTextCompare) > 0 Then
+        AddAVDowntime ws, colNumber, 6, duration
+    End If
+
+    If InStr(1, impact, "AIRVANTAGE UI / API", vbTextCompare) > 0 _
+       Or InStr(1, impact, "AIRVANTAGE UI/API", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 7, duration
+
+    End If
+
+    If InStr(1, impact, "CLOUD CONNECTOR DATA PUSH", vbTextCompare) > 0 Then
+        AddAVDowntime ws, colNumber, 8, duration
+    End If
+
+    ' ADV / ES1-5 / Premium rows on this sheet get the AVERAGE of that group's
+    ' SC SA service rows (Data, SMS, Voice): duration x (services hit / 3).
+    ' ES4 and Premium have only DATA, so they get the full duration if Data is hit.
+    ParseServices servicesText, hasData, hasSms, hasVoice
+
+    If InStr(1, impact, "ALL SC", vbTextCompare) > 0 Then
+
+        AddAVGroup ws, colNumber, 11, False, hasData, hasSms, hasVoice, duration
+        AddAVGroup ws, colNumber, 12, False, hasData, hasSms, hasVoice, duration
+        AddAVGroup ws, colNumber, 13, False, hasData, hasSms, hasVoice, duration
+        AddAVGroup ws, colNumber, 14, False, hasData, hasSms, hasVoice, duration
+        AddAVGroup ws, colNumber, 15, True, hasData, hasSms, hasVoice, duration
+        AddAVGroup ws, colNumber, 16, False, hasData, hasSms, hasVoice, duration
+
+        If DateValue(ws.Cells(3, colNumber).Value) >= DateSerial(2026, 8, 1) Then
+            AddAVGroup ws, colNumber, 17, True, hasData, hasSms, hasVoice, duration
+        End If
+
+        Exit Sub
+
+    End If
+
+    If InStr(1, impact, "ADV", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 11, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES1", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS1", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 12, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES2", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS2", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 13, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES3", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS3", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 14, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES4", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS4", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 15, True, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "ES5", vbTextCompare) > 0 _
+       Or InStr(1, impact, "ESSENTIALS5", vbTextCompare) > 0 Then
+        AddAVGroup ws, colNumber, 16, False, hasData, hasSms, hasVoice, duration
+    End If
+
+    If InStr(1, impact, "PREMIUM SERVICE", vbTextCompare) > 0 Then
+        If DateValue(ws.Cells(3, colNumber).Value) >= DateSerial(2026, 8, 1) Then
+            AddAVGroup ws, colNumber, 17, True, hasData, hasSms, hasVoice, duration
+        End If
+    End If
+
+    If InStr(1, impact, "CARRIER+ NAM", vbTextCompare) > 0 _
+       Or InStr(1, impact, "CARRIER + NAM", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 19, duration
+
+    End If
+
+    If InStr(1, impact, "CARRIER+ EMEA", vbTextCompare) > 0 _
+       Or InStr(1, impact, "CARRIER + EMEA", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 20, duration
+
+    End If
+
+    If InStr(1, impact, "BROADBAND ACCESS", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 21, duration
+
+    End If
+
+    If InStr(1, impact, "ALMS", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 22, duration
+
+    End If
+
+    If InStr(1, impact, "AMM", vbTextCompare) > 0 _
+       Or InStr(1, impact, "AIRLINK MOBILITY MANAGER", vbTextCompare) > 0 Then
+
+        AddAVDowntime ws, colNumber, 23, duration
+
+    End If
+
+End Sub
+
+
+Private Sub ParseServices( _
+    ByVal servicesText As String, _
+    ByRef hasData As Boolean, _
+    ByRef hasSms As Boolean, _
+    ByRef hasVoice As Boolean)
+
+    Dim t As String
+
+    t = UCase(servicesText)
+
+    hasData = (InStr(1, t, "DATA", vbTextCompare) > 0)
+    hasSms = (InStr(1, t, "SMS", vbTextCompare) > 0)
+    hasVoice = (InStr(1, t, "VOICE", vbTextCompare) > 0)
+
+    ' Blank / unrecognised Services = all services (previous behaviour)
+    If Not (hasData Or hasSms Or hasVoice) Then
+        hasData = True
+        hasSms = True
+        hasVoice = True
+    End If
+
+End Sub
+
+
+' Adds duration x (share of the group's SC SA service rows affected) to one AV row.
+Private Sub AddAVGroup( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal avRow As Long, _
+    ByVal dataOnly As Boolean, _
+    ByVal hasData As Boolean, _
+    ByVal hasSms As Boolean, _
+    ByVal hasVoice As Boolean, _
+    ByVal duration As Double)
+
+    Dim share As Double
+
+    If dataOnly Then
+        If hasData Then share = 1
+    Else
+        If hasData Then share = share + 1
+        If hasSms Then share = share + 1
+        If hasVoice Then share = share + 1
+        share = share / 3
+    End If
+
+    If share > 0 Then AddAVDowntime ws, colNumber, avRow, duration * share
+
+End Sub
+
+
+' firstRow = DATA row of the group; SMS = firstRow + 1; VOICE = firstRow + 2.
+' dataOnly = group has only a DATA row (ES4, Premium Services).
+Private Sub AddSCGroup( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal firstRow As Long, _
+    ByVal dataOnly As Boolean, _
+    ByVal hasData As Boolean, _
+    ByVal hasSms As Boolean, _
+    ByVal hasVoice As Boolean, _
+    ByVal duration As Double)
+
+    If hasData Then AddDowntime ws, colNumber, firstRow, duration
+
+    If Not dataOnly Then
+        If hasSms Then AddDowntime ws, colNumber, firstRow + 1, duration
+        If hasVoice Then AddDowntime ws, colNumber, firstRow + 2, duration
+    End If
+
+End Sub
+
+
+' Reads every Downtime Entries row once. Handles several tables on the sheet
+' (e.g. 2025 and 2026): each row whose column B is "Date" is a header row and
+' defines the Service Impact / Services / Duration columns for the rows below.
+Private Sub ReadDowntimeRows( _
+    ByVal wsDown As Worksheet, _
+    ByVal lastRow As Long, _
+    ByRef rowDate() As Date, _
+    ByRef rowImpact() As String, _
+    ByRef rowServices() As String, _
+    ByRef rowDuration() As Double, _
+    ByRef rowValid() As Boolean)
+
+    Dim r As Long
+    Dim c As Long
+    Dim lastCol As Long
+    Dim h As String
+    Dim impactCol As Long
+    Dim servicesCol As Long
+    Dim durationCol As Long
+    Dim impactText As String
+
+    ReDim rowDate(1 To lastRow + 1)
+    ReDim rowImpact(1 To lastRow + 1)
+    ReDim rowServices(1 To lastRow + 1)
+    ReDim rowDuration(1 To lastRow + 1)
+    ReDim rowValid(1 To lastRow + 1)
+
+    ' Defaults (original layout): D = Service Impact, G = Duration
+    impactCol = 4
+    servicesCol = 0
+    durationCol = 7
+
+    For r = 1 To lastRow
+
+        If Not IsDate(wsDown.Cells(r, "B").Value) Then
+
+            If StrComp(Trim(CStr(wsDown.Cells(r, "B").Value)), "Date", vbTextCompare) = 0 Then
+
+                servicesCol = 0
+                lastCol = wsDown.Cells(r, wsDown.Columns.count).End(xlToLeft).Column
+
+                For c = 2 To lastCol
+
+                    h = UCase(Trim(CStr(wsDown.Cells(r, c).Value)))
+
+                    If h = "SERVICE IMPACT" Then impactCol = c
+                    If h = "SERVICES" Then servicesCol = c
+                    If Left(h, 8) = "DURATION" Then durationCol = c
+
+                Next c
+
+            End If
+
+        ElseIf IsNumeric(wsDown.Cells(r, durationCol).Value) _
+               And Not IsEmpty(wsDown.Cells(r, durationCol).Value) Then
+
+            impactText = CleanServiceImpact(CStr(wsDown.Cells(r, impactCol).Value))
+
+            If Len(impactText) > 0 Then
+
+                rowDate(r) = DateValue(wsDown.Cells(r, "B").Value)
+                rowImpact(r) = impactText
+                rowDuration(r) = CDbl(wsDown.Cells(r, durationCol).Value)
+
+                If servicesCol > 0 Then
+                    rowServices(r) = CleanServiceImpact(CStr(wsDown.Cells(r, servicesCol).Value))
+                End If
+
+                rowValid(r) = True
+
+            End If
+
+        End If
+
+    Next r
+
+End Sub
+
+
+Private Sub AddDowntime( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal rowNumber As Long, _
+    ByVal duration As Double)
+
+    If IsNumeric(ws.Cells(rowNumber, colNumber).Value) Then
+
+        ws.Cells(rowNumber, colNumber).Value = _
+            CDbl(ws.Cells(rowNumber, colNumber).Value) + duration
+
+    Else
+
+        ws.Cells(rowNumber, colNumber).Value = duration
+
+    End If
+
+End Sub
+
+
+Private Sub AddAVDowntime( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long, _
+    ByVal rowNumber As Long, _
+    ByVal duration As Double)
+
+    If rowNumber < 4 Or rowNumber > 24 Then Exit Sub
+
+    If rowNumber = 10 Then Exit Sub
+
+    If IsNumeric(ws.Cells(rowNumber, colNumber).Value) Then
+
+        ws.Cells(rowNumber, colNumber).Value = _
+            CDbl(ws.Cells(rowNumber, colNumber).Value) + duration
+
+    Else
+
+        ws.Cells(rowNumber, colNumber).Value = duration
+
+    End If
+
+End Sub
+
+
+Private Sub SetZeroForSCColumn( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long)
+
+    Dim rowsToSet As Variant
+    Dim i As Long
+
+    rowsToSet = Array( _
+        5, 6, 7, _
+        9, 10, 11, _
+        13, 14, 15, _
+        17, 18, 19, _
+        21, _
+        23, 24, 25, _
+        27)
+
+    For i = LBound(rowsToSet) To UBound(rowsToSet)
+
+        ws.Cells(rowsToSet(i), colNumber).Value = 0
+
+    Next i
+
+End Sub
+
+
+Private Sub SetZeroForAVColumn( _
+    ByVal ws As Worksheet, _
+    ByVal colNumber As Long)
+
+    Dim rowsToSet As Variant
+    Dim i As Long
+
+    rowsToSet = Array( _
+        4, 5, 6, 7, 8, _
+        11, 12, 13, 14, 15, 16, 17, _
+        19, 20, 21, 22, 23)
+
+    For i = LBound(rowsToSet) To UBound(rowsToSet)
+
+        ws.Cells(rowsToSet(i), colNumber).Value = 0
+
+    Next i
+
+End Sub
+
+
+Private Sub ClearRollingSCData( _
+    ByVal ws As Worksheet, _
+    ByVal lastCol As Long)
+
+    Dim rowsToClear As Variant
+    Dim i As Long
+
+    rowsToClear = Array( _
+        5, 6, 7, _
+        9, 10, 11, _
+        13, 14, 15, _
+        17, 18, 19, _
+        21, _
+        23, 24, 25, _
+        27)
+
+    For i = LBound(rowsToClear) To UBound(rowsToClear)
+
+        ws.Range( _
+            ws.Cells(rowsToClear(i), 2), _
+            ws.Cells(rowsToClear(i), lastCol) _
+        ).ClearContents
+
+    Next i
+
+End Sub
+
+
+Private Sub ClearRollingAVData( _
+    ByVal ws As Worksheet, _
+    ByVal lastCol As Long)
+
+    Dim rowsToClear As Variant
+    Dim i As Long
+
+    rowsToClear = Array( _
+        4, 5, 6, 7, 8, _
+        11, 12, 13, 14, 15, 16, 17, _
+        19, 20, 21, 22, 23)
+
+    For i = LBound(rowsToClear) To UBound(rowsToClear)
+
+        ws.Range( _
+            ws.Cells(rowsToClear(i), 2), _
+            ws.Cells(rowsToClear(i), lastCol) _
+        ).ClearContents
+
+    Next i
+
+End Sub
+
+
+Private Function GetSheetByName( _
+    ByVal wb As Workbook, _
+    ByVal sheetName As String) As Worksheet
+
+    Dim ws As Worksheet
+
+    On Error Resume Next
+
+    Set GetSheetByName = wb.Worksheets(sheetName)
+
+    On Error GoTo 0
+
+    If Not GetSheetByName Is Nothing Then Exit Function
+
+    For Each ws In wb.Worksheets
+
+        If StrComp(Trim(ws.Name), Trim(sheetName), vbTextCompare) = 0 Then
+
+            Set GetSheetByName = ws
+            Exit Function
+
+        End If
+
+    Next ws
+
+End Function
+
+
