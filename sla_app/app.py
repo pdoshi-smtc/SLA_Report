@@ -1,11 +1,13 @@
 """SLA Report web app - run with:  python app.py  then open http://127.0.0.1:5000"""
+import io
 import secrets
 from datetime import date, datetime
 from pathlib import Path
 
+import openpyxl
 from flask import Flask, flash, redirect, render_template, request, send_file, url_for
 
-from sla import config, downtime, fill, output, rolling, store, weeks
+from sla import apply, config, downtime, fill, output, rolling, store, weeks
 from sla.downtime import Incident
 from sla.hours import column_hours
 from sla.weeks import WeekNotFound
@@ -33,6 +35,7 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
                backups: Path = config.BACKUP_DIR, today=date.today) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_hex(16)
+    app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024  # uploads
     store.init_master(source, master)
 
     def refresh(wb, rolling_until=None):
@@ -90,7 +93,9 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
                 wc = resolve(wb, args)
                 values = fill.read_week(wb, wc.col)
                 has_data = any(v is not None for part in values.values() for v in part.values())
-                ctx.update(wc=wc, values=values, has_data=has_data)
+                logged = apply.incidents_in_week(downtime.read_incidents(wb[config.DOWNTIME_SHEET]), wc.end)
+                ctx.update(wc=wc, values=values, has_data=has_data,
+                           logged=[(i, apply.contributions(i)) for i in logged])
             except WeekNotFound as exc:
                 flash(str(exc), "error")
         return render_template("week.html", **ctx)
@@ -150,9 +155,10 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
                                clean=downtime.clean_text)
 
     def _change_log(action):
+        """Run an incident change, move its hours in/out of the week, rebuild and save."""
         wb = store.load(master)
         try:
-            msg = action(wb[config.DOWNTIME_SHEET])
+            msg = action(wb, wb[config.DOWNTIME_SHEET])
         except ValueError as exc:
             flash(str(exc), "error")
             return redirect(request.referrer or url_for("downtime_page"))
@@ -161,19 +167,39 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
             flash(msg, "success")
         return redirect(url_for("downtime_page"))
 
+    def _existing(ws, row):
+        inc = next((i for i in downtime.read_incidents(ws) if i.row == row), None)
+        if inc is None:
+            raise ValueError("That incident no longer exists. Reload the page.")
+        return inc
+
     @app.post("/downtime")
     def downtime_add():
-        return _change_log(lambda ws: (downtime.add_incident(ws, incident_from_form(request.form)),
-                                       "Incident added.")[1])
+        def act(wb, ws):
+            inc = incident_from_form(request.form)
+            downtime.add_incident(ws, inc)
+            apply.apply_incident(wb, inc, +1)
+            return "Incident added and its hours put into that week."
+        return _change_log(act)
 
     @app.post("/downtime/<int:row>/edit")
     def downtime_edit(row):
-        return _change_log(lambda ws: (downtime.update_incident(ws, row, incident_from_form(request.form)),
-                                       "Incident updated.")[1])
+        def act(wb, ws):
+            old, new = _existing(ws, row), incident_from_form(request.form)
+            downtime.update_incident(ws, row, new)
+            apply.apply_incident(wb, old, -1)
+            apply.apply_incident(wb, new, +1)
+            return "Incident updated and the week's hours adjusted."
+        return _change_log(act)
 
     @app.post("/downtime/<int:row>/delete")
     def downtime_delete(row):
-        return _change_log(lambda ws: (downtime.delete_incident(ws, row), "Incident deleted.")[1])
+        def act(wb, ws):
+            old = _existing(ws, row)
+            downtime.delete_incident(ws, row)
+            apply.apply_incident(wb, old, -1)
+            return "Incident deleted and its hours taken out of that week."
+        return _change_log(act)
 
     # ---------------- SLA Output ----------------
     @app.route("/output", methods=["GET", "POST"])
@@ -196,6 +222,38 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
             except WeekNotFound as exc:
                 flash(str(exc), "error")
         return render_template("output.html", **ctx)
+
+    # ---------------- Workbook: upload a replacement master ----------------
+    @app.get("/workbook")
+    def workbook_page():
+        return render_template("workbook.html")
+
+    @app.post("/workbook/upload")
+    def workbook_upload():
+        f = request.files.get("file")
+        name = (f.filename or "") if f else ""
+        if not name.lower().endswith((".xlsx", ".xlsm")):
+            flash("Upload an Excel file (.xlsx or .xlsm).", "error")
+            return redirect(url_for("workbook_page"))
+        try:
+            wb = openpyxl.load_workbook(io.BytesIO(f.read()), keep_vba=False)
+        except Exception:  # openpyxl raises several types for damaged files
+            flash(f"'{name}' could not be opened as an Excel workbook.", "error")
+            return redirect(url_for("workbook_page"))
+        missing = store.missing_sheets(wb)
+        if missing:
+            flash("That workbook is missing sheet(s): " + ", ".join(m.strip() for m in missing)
+                  + ". Nothing was changed.", "error")
+            return redirect(url_for("workbook_page"))
+        try:
+            store.prepare_workbook(wb)
+            refresh(wb)
+        except (ValueError, WeekNotFound) as exc:
+            flash(f"That workbook could not be used: {exc}. Nothing was changed.", "error")
+            return redirect(url_for("workbook_page"))
+        if save(wb):
+            flash(f"Workbook uploaded from '{name}'. The previous master was backed up.", "success")
+        return redirect(url_for("workbook_page"))
 
     @app.get("/download")
     def download():

@@ -3,8 +3,8 @@
 {% block content %}
 <section class="card">
   <h1>{{ 'Edit incident' if editing else 'Log an incident' }}</h1>
-  <p class="lead">The incident log is the record of what happened. Weekly hours (Enter Week Data) drive the report;
-     logged incidents dated before 11-29-2025 also feed Rolling 12 Months.</p>
+  <p class="lead">Adding an incident puts its hours into that week (and so into Month, Qtr, Year and Rolling 12 Months).
+     Editing replaces its old hours with the new ones; deleting takes them out.</p>
   {% set e = editing %}
   <form method="post" class="incident-form"
         action="{{ url_for('downtime_edit', row=e.row) if e else url_for('downtime_add') }}">

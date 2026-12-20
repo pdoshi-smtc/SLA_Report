@@ -117,3 +117,6 @@ table { border-collapse: collapse; width: 100%; }
 .saved-note { margin: -6px 0 16px; padding: 8px 14px; border-radius: 6px; font-weight: 600; }
 .saved-note.saved { background: #E6F6EE; color: #1E6B45; }
 .saved-note.empty { background: #FFF6DD; color: #7A5A00; }
+.hint { color: var(--gray); font-size: 13px; }
+.contrib { max-width: 360px; }
+.chip { display: inline-block; background: var(--mint); color: var(--dark-teal); border-radius: 10px; padding: 1px 8px; margin: 2px 4px 2px 0; font-size: 12px; white-space: nowrap; }

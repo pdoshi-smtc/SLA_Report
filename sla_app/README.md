@@ -18,8 +18,10 @@ Every save first puts a backup in `data/backups/`, and the last 20 are kept.
 
 ## Pages
 - **Enter Week Data:** choose a week, either by week number + year or by picking any day of it from the calendar, and type the downtime hours. Saving recalculates the Month, Qtr, Year and Rolling 12 Months sheets. Weeks after the workbook's last column are added automatically.
-- **Downtime Entries:** the incident log. Add, edit and delete incidents, and filter or sort past ones. Incidents dated before 11-29-2025 feed Rolling 12 Months. From that date on, Rolling comes from the weekly hours.
+- **Enter Week Data** also lists the Downtime Entries logged for the chosen week, with the hours each one puts on each row, so you can cross-check. Saving replaces the week's values; it never adds to them.
+- **Downtime Entries:** the incident log. Adding an incident puts its hours into its week, so Month, Qtr, Year and Rolling update too. Editing replaces the old hours with the new ones, and deleting takes them out. Incidents dated before 11-29-2025 have no week, so they feed Rolling 12 Months directly.
 - **SLA Output:** shows the colour-coded availability for a week and saves the *SLA Output* sheet into the workbook.
+- **Workbook:** to edit the master by hand, download it, change it in Excel, and upload it here. It replaces the master after a backup and gets the same clean-up as always. A file missing any of the required sheets is rejected, and nothing changes.
 - **Download Excel:** downloads the current workbook as .xlsx.
 
 If a save reports "Close the workbook in Excel", close `master.xlsx` in Excel and try again.

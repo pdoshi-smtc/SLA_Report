@@ -130,3 +130,43 @@ def test_week_page_opens_latest_finished_week_with_saved_data(client):
 def test_week_picker_loads_on_change(client):
     html = client.get("/week").get_data(as_text=True)
     assert 'data-autosubmit' in html
+
+
+INCIDENT = {"date": "2026-12-16", "title": "Sparkle ES1 data drop", "impact": ["ES1"], "services": ["Data"],
+            "ticket": "GNOC-77777", "priority": "P3", "duration": "0.5", "culpable": "Sparkle"}
+
+
+def _week_cell(master, sheet, row, end=date(2026, 12, 18)):
+    from sla import weeks
+    ws = store.load(master)[sheet]
+    return ws.cell(row, weeks.find_by_date(ws, end)).value
+
+
+def test_downtime_add_edit_delete_change_week_hours(client, master):
+    client.post("/downtime", data=INCIDENT)
+    assert _week_cell(master, SC["week"], 9) == 0.5
+    assert _week_cell(master, SC["month"], 9) == pytest.approx(0.5)
+    assert _week_cell(master, SC["rolling"], 9) >= 0.5
+    from sla import downtime
+    row = [i for i in downtime.read_incidents(store.load(master)[DOWNTIME_SHEET])
+           if i.title == "Sparkle ES1 data drop"][0].row
+    client.post(f"/downtime/{row}/edit", data={**INCIDENT, "duration": "0.2"})
+    assert _week_cell(master, SC["week"], 9) == 0.2
+    client.post(f"/downtime/{row}/delete")
+    assert _week_cell(master, SC["week"], 9) == 0
+
+
+def test_week_save_replaces_instead_of_adding(client, master):
+    client.post("/week", data={"end": "2026-12-18", "sc_5": "2"})
+    client.post("/week", data={"end": "2026-12-18", "sc_5": "1"})
+    assert _week_cell(master, SC["week"], 5) == 1.0
+
+
+def test_week_page_lists_that_weeks_incidents(client):
+    client.post("/downtime", data=INCIDENT)
+    html = client.get("/week?mode=date&date=2026-12-16").get_data(as_text=True)
+    assert "Downtime Entries logged this week" in html
+    assert "Sparkle ES1 data drop" in html
+    assert "ESSENTIALS1 DATA" in html and "0.5" in html
+    other = client.get("/week?mode=date&date=2026-12-09").get_data(as_text=True)
+    assert "Sparkle ES1 data drop" not in other

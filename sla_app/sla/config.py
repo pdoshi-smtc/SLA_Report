@@ -62,6 +62,7 @@ GREEN_MIN = 0.9994
 ORANGE_MIN = 0.9989
 PREMIUM_ROLLING_START = date(2026, 8, 1)
 COVERAGE_START = date(2025, 11, 29)
+TEMPLATE_WEEK = date(2027, 2, 26)  # last column of the original workbook (BN): the look to copy
 LAST_WEEK = date(2028, 2, 25)  # master is pre-built through the last week of Feb 2028
 
 FMT_HOURS = "0.0000"

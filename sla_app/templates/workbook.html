@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Workbook{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Upload a workbook</h1>
+  <p class="lead">To edit the master yourself: <a class="link" href="{{ url_for('download') }}">download it</a>,
+     make your changes in Excel, then upload it here. It replaces the master. The current master is backed up
+     first (in data/backups), and the upload gets the same clean-up as always: availability formulas and values, weeks up to today
+     filled, columns through Feb 2028.</p>
+  <form method="post" action="{{ url_for('workbook_upload') }}" enctype="multipart/form-data" class="row-form"
+        onsubmit="return confirm('Replace the master workbook with this file? The current master will be backed up.');">
+    <label>Excel file (.xlsx or .xlsm)<input type="file" name="file" accept=".xlsx,.xlsm" required></label>
+    <button class="btn btn-primary" type="submit">Upload and replace master</button>
+  </form>
+  <p class="hint">The file must contain all 10 Week/Month/Qtr/Year/Rolling sheets and Downtime Entries, with the
+     same names and row layout. Close the master in Excel before uploading.</p>
+</section>
+
+{% endblock %}

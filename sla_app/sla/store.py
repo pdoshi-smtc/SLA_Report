@@ -20,12 +20,28 @@ REPLACE_WAIT_S = 0.3
 
 
 
+REQUIRED_SHEETS = [*config.PERIOD_SHEETS, config.DOWNTIME_SHEET]
+
+
+def missing_sheets(wb) -> list[str]:
+    return [name for name in REQUIRED_SHEETS if name not in wb.sheetnames]
+
+
 def init_master(source: Path, dest: Path) -> None:
     """Create the master .xlsx from the original .xlsm, once. Never touches the source."""
     if dest.exists():
         return
     wb = openpyxl.load_workbook(source, keep_vba=False)
+    prepare_workbook(wb)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    wb.calculation.fullCalcOnLoad = True
+    wb.save(dest)
+    cache.inject(dest, cache.compute_values(wb))
 
+
+def prepare_workbook(wb) -> None:
+    """Bring any copy of the report workbook to the app's layout. Safe to run again on a
+    workbook that was already prepared (e.g. one downloaded from the app and edited)."""
     # Every availability cell is "1 - downtime / hours" of its own column. Rewriting them all to
     # that form repairs the source's broken ones (Premium row 46 on Month/Year AV divided by the
     # week #; Month SC X55 pointed at the previous column's date).
@@ -56,11 +72,19 @@ def init_master(source: Path, dest: Path) -> None:
                     ws.cell(r, wc.col).value = overall_formula(src, letter)
                     ws.cell(r, wc.col).number_format = config.FMT_PCT
     ensure_week(wb, config.LAST_WEEK)
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    wb.calculation.fullCalcOnLoad = True
-    wb.save(dest)
-    cache.inject(dest, cache.compute_values(wb))
+    from .extend import restyle_added_columns
+    restyle_added_columns(wb)
+    # Sheet order: SLA Output, Downtime Entries, SC Week..Rolling, AV Week..Rolling, then the rest.
+    order = [config.OUTPUT_SHEET, config.DOWNTIME_SHEET, *config.SC.values(), *config.AV.values()]
+    first = [wb[n] for n in order if n in wb.sheetnames]
+    wb._sheets = first + [ws for ws in wb._sheets if ws not in first]
+    wb.active = 0
+    # Sheet colour rules: the yellow "between 0.9989 and 0.9993" rule left 99.93%-99.94% uncoloured.
+    for name in config.PERIOD_SHEETS:
+        for cf in wb[name].conditional_formatting:
+            for rule in cf.rules:
+                if rule.type == "cellIs" and rule.operator == "between" and list(rule.formula) == ["0.9989", "0.9993"]:
+                    rule.formula = ["0.9989", "0.99939999"]
 
 
 def load(path: Path):
@@ -94,3 +118,4 @@ def save(wb, path: Path, backup_dir: Path, keep: int = 20) -> None:
     except PermissionError as exc:
         tmp.unlink(missing_ok=True)
         raise MasterLockedError("Close the workbook in Excel and try again.") from exc
+

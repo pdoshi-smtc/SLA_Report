@@ -79,8 +79,36 @@
 
   <div class="actions">
     <button class="btn btn-primary btn-lg" type="submit">Save week {{ wc.week }}</button>
+    <span class="hint">Saving replaces this week's values with what is in the boxes.</span>
   </div>
 </form>
+
+<section class="card logged">
+  <h2>Downtime Entries logged this week <span class="count">{{ logged|length }}</span></h2>
+  {% if logged %}
+  <p class="lead">These incidents' hours are already included in the boxes above. Use them to cross-check.</p>
+  <table class="data">
+    <thead><tr><th>Date</th><th>Incident</th><th>Service Impact</th><th>Services</th><th>Ticket #</th>
+      <th class="num">Duration (h)</th><th>Hours put on</th><th></th></tr></thead>
+    <tbody>
+    {% for i, rows in logged %}
+      <tr>
+        <td>{{ i.date.strftime('%m-%d-%Y') }}</td>
+        <td>{{ i.title }}</td>
+        <td class="impact">{{ i.impact|replace('\n', ' ') }}</td>
+        <td>{{ i.services or 'All' }}</td>
+        <td>{{ i.ticket }}</td>
+        <td class="num">{{ i.duration|hours }}</td>
+        <td class="contrib">{% for label, h in rows %}<span class="chip">{{ label }} <b>+{{ h|hours }}</b></span>{% endfor %}</td>
+        <td><a class="link" href="{{ url_for('downtime_page', edit=i.row) }}">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="lead">No incidents are logged for this week in Downtime Entries.</p>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}
 
