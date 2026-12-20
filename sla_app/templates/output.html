@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}SLA Output{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>SLA Output</h1>
+  <p class="lead">Choose the week to report. <strong>Generate</strong> saves the <em>SLA Output</em> sheet into the
+     workbook; then use <em>Download Excel</em>.</p>
+  <form method="post" action="{{ url_for('output_page') }}" class="row-form">
+    {% include "_week_picker.html" %}
+    <div class="notes">
+      <label>Notes – AirVantage &amp; Other<textarea name="notes_av" rows="2" placeholder="No Movement this Week">{{ args.get('notes_av', '') }}</textarea></label>
+      <label>Notes – Smart Connectivity<textarea name="notes_sc" rows="2" placeholder="As there was no downtime, there was no change with the overall report">{{ args.get('notes_sc', '') }}</textarea></label>
+    </div>
+    <button class="btn btn-primary" type="submit">Generate SLA Output</button>
+  </form>
+  <div class="legend">
+    <span class="sw green"></span> ≥ 99.94% <span class="sw orange"></span> 99.89% – 99.94% <span class="sw red"></span> &lt; 99.89%
+  </div>
+</section>
+
+{% if out %}
+{% set heads = ['Week ' ~ out.week_no, 'Month to Date', 'Qtr to Date', 'Year to Date', 'Rolling 12 Months'] %}
+<p class="week-banner"><span class="pill">Week {{ out.week_no }}</span> Week ending <strong>{{ out.end.strftime('%m-%d-%Y') }}</strong></p>
+<div class="grid-2 output">
+  <section class="card">
+    <table class="sla">
+      <thead><tr><th>Solutions / Services</th>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for label, vals in out.av %}
+        <tr class="{{ 'hl' if label in ('AirVantage Platform', 'Smart Connectivity Overall (Weighted Avg)') }}">
+          <th scope="row">{{ label }}</th>
+          {% for v in vals %}<td class="rag {{ rag(v) }}">{{ v|pct }}</td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <table class="sla">
+      <thead><tr><th>Solutions / Services</th>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for label, vals in out.sc %}
+        {% if vals is none %}
+          <tr class="band"><th colspan="6">{{ label }}</th></tr>
+        {% else %}
+          <tr><th scope="row">{{ label }}</th>
+            {% for v in vals %}<td class="rag {{ rag(v) }}">{{ v|pct }}</td>{% endfor %}</tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

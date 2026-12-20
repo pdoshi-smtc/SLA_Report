@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 sla_app/data/backups/
 ~$*
+sla_app/data/

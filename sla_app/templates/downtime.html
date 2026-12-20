@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Downtime Entries{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ 'Edit incident' if editing else 'Log an incident' }}</h1>
+  <p class="lead">The incident log is the record of what happened. Weekly hours (Enter Week Data) drive the report;
+     logged incidents dated before 11-29-2025 also feed Rolling 12 Months.</p>
+  {% set e = editing %}
+  <form method="post" class="incident-form"
+        action="{{ url_for('downtime_edit', row=e.row) if e else url_for('downtime_add') }}">
+    <label>Date<input type="date" name="date" required value="{{ e.date.isoformat() if e else '' }}"></label>
+    <label class="wide">Incident<input type="text" name="title" required value="{{ e.title if e else '' }}"
+           placeholder="e.g. 46 minutes Sparkle connectivity incident"></label>
+    <label class="wide">Service Impact <small>(Ctrl+click to choose several)</small>
+      <select name="impact" multiple size="6" required>
+        {% set chosen = clean(e.impact) if e else '' %}
+        {% for opt in impacts %}
+          <option value="{{ opt }}" {{ 'selected' if e and clean(opt) in chosen }}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <fieldset><legend>Services</legend>
+      {% if has_services %}
+        {% set svc = clean(e.services) if e else '' %}
+        {% for s in services %}
+          <label class="check"><input type="checkbox" name="services" value="{{ s }}" {{ 'checked' if clean(s) in svc }}> {{ s }}</label>
+        {% endfor %}
+        <small>None ticked = all services</small>
+      {% else %}
+        <small>The 2025 table has no Services column, so this incident counts for all services (Data, SMS, Voice).</small>
+      {% endif %}
+    </fieldset>
+    <label>Ticket #<input type="text" name="ticket" value="{{ e.ticket if e else '' }}" placeholder="GNOC-12345"></label>
+    <label>Priority
+      <select name="priority">
+        {% for p in priorities %}<option {{ 'selected' if e and e.priority == p or (not e and p == 'P2') }}>{{ p }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Duration (hours)<input type="number" name="duration" step="0.0001" min="0.0001" required
+           value="{{ e.duration|hours if e else '' }}"></label>
+    <label>Culpable<input type="text" name="culpable" list="culprits" value="{{ e.culpable if e else '' }}"></label>
+    <datalist id="culprits">{% for c in culprits %}<option value="{{ c }}">{% endfor %}</datalist>
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">{{ 'Save changes' if e else 'Add incident' }}</button>
+      {% if e %}<a class="btn" href="{{ url_for('downtime_page') }}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Past incidents <span class="count">{{ incidents|length }}</span></h2>
+    <input type="search" id="filter" placeholder="Filter (impact, ticket, culpable…)">
+  </div>
+  <div class="table-wrap">
+  <table class="data sortable" id="incidents">
+    <thead><tr>
+      <th data-type="date">Date</th><th>Incident</th><th>Service Impact</th><th>Services</th>
+      <th>Ticket #</th><th>Priority</th><th data-type="num">Duration (h)</th><th>Culpable</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for i in incidents %}
+      <tr>
+        <td data-sort="{{ i.date.isoformat() }}">{{ i.date.strftime('%m-%d-%Y') }}</td>
+        <td>{{ i.title }}</td>
+        <td class="impact">{{ i.impact|replace('\n', ' ') }}</td>
+        <td>{{ i.services or '—' }}</td>
+        <td>{{ i.ticket }}</td>
+        <td>{{ i.priority }}</td>
+        <td class="num" data-sort="{{ i.duration }}">{{ i.duration|hours }}</td>
+        <td>{{ i.culpable }}</td>
+        <td class="row-actions">
+          <a class="link" href="{{ url_for('downtime_page', edit=i.row) }}">Edit</a>
+          <form method="post" action="{{ url_for('downtime_delete', row=i.row) }}"
+                onsubmit="return confirm('Delete this incident?');">
+            <button class="link danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('filter').addEventListener('input', function () {
+  var q = this.value.toLowerCase();
+  document.querySelectorAll('#incidents tbody tr').forEach(function (tr) {
+    tr.hidden = q && tr.textContent.toLowerCase().indexOf(q) < 0;
+  });
+});
+document.querySelectorAll('#incidents th').forEach(function (th, idx) {
+  if (!th.textContent.trim()) return;
+  th.addEventListener('click', function () {
+    var tbody = th.closest('table').tBodies[0], asc = th.dataset.dir !== 'asc';
+    var rows = Array.from(tbody.rows);
+    rows.sort(function (a, b) {
+      var x = a.cells[idx].dataset.sort || a.cells[idx].textContent.trim();
+      var y = b.cells[idx].dataset.sort || b.cells[idx].textContent.trim();
+      if (th.dataset.type === 'num') { x = parseFloat(x); y = parseFloat(y); }
+      return (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1);
+    });
+    rows.forEach(function (r) { tbody.appendChild(r); });
+    th.parentNode.querySelectorAll('th').forEach(function (h) { delete h.dataset.dir; });
+    th.dataset.dir = asc ? 'asc' : 'desc';
+  });
+});
+</script>
+{% endblock %}

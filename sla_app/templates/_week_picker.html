@@ -1,0 +1,36 @@
+{# Week selector shared by Enter Week Data and SLA Output. Needs: args, today_year, action, method #}
+<div class="picker">
+  <div class="seg" role="radiogroup">
+    {% set mode = args.get('mode') or 'week' %}
+    <label><input type="radio" name="mode" value="week" {{ 'checked' if mode == 'week' }}> Week # + Year</label>
+    <label><input type="radio" name="mode" value="date" {{ 'checked' if mode == 'date' }}> Pick a date</label>
+  </div>
+  <div class="picker-fields" data-mode="week" {{ 'hidden' if mode != 'week' }}>
+    <label>Week #<input type="number" name="week" min="1" max="53" value="{{ args.get('week', '') }}"></label>
+    <label>Year<input type="number" name="year" min="2025" max="2100" value="{{ args.get('year', today_year) }}"></label>
+  </div>
+  <div class="picker-fields" data-mode="date" {{ 'hidden' if mode != 'date' }}>
+    <label>Date (any day in the week)<input type="date" name="date" min="2025-11-29"
+           value="{{ args.get('date', '')|iso_date }}"></label>
+  </div>
+</div>
+<script>
+document.querySelectorAll('.picker input[name=mode]').forEach(function (r) {
+  r.addEventListener('change', function () {
+    document.querySelectorAll('.picker-fields').forEach(function (f) {
+      f.hidden = f.dataset.mode !== r.value;
+      f.querySelectorAll('input').forEach(function (i) { i.disabled = f.hidden; });
+    });
+  });
+});
+document.querySelectorAll('.picker-fields[hidden] input').forEach(function (i) { i.disabled = true; });
+// On pages whose selector form has data-autosubmit, load the chosen week straight away.
+document.querySelectorAll('form[data-autosubmit] .picker-fields input').forEach(function (i) {
+  i.addEventListener('change', function () {
+    var f = i.form;
+    if (i.name === 'date' && !i.value) return;
+    if ((i.name === 'week' || i.name === 'year') && !(f.week.value && f.year.value)) return;
+    f.submit();
+  });
+});
+</script>

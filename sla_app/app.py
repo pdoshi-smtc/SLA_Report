@@ -1,0 +1,222 @@
+"""SLA Report web app - run with:  python app.py  then open http://127.0.0.1:5000"""
+import secrets
+from datetime import date, datetime
+from pathlib import Path
+
+from flask import Flask, flash, redirect, render_template, request, send_file, url_for
+
+from sla import config, downtime, fill, output, rolling, store, weeks
+from sla.downtime import Incident
+from sla.hours import column_hours
+from sla.weeks import WeekNotFound
+
+
+def fmt_hours(v) -> str:
+    if v is None:
+        return ""
+    return f"{v:.4f}".rstrip("0").rstrip(".") or "0"
+
+
+def iso_date(text) -> str:
+    """Any accepted date text -> YYYY-MM-DD for <input type="date">; '' if not a date."""
+    try:
+        return weeks.parse_mdy(text).isoformat() if text else ""
+    except WeekNotFound:
+        return ""
+
+
+def fmt_pct(v) -> str:
+    return f"{v * 100:.4f}%"
+
+
+def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_XLSM,
+               backups: Path = config.BACKUP_DIR, today=date.today) -> Flask:
+    app = Flask(__name__)
+    app.secret_key = secrets.token_hex(16)
+    store.init_master(source, master)
+
+    def refresh(wb, rolling_until=None):
+        """Weeks up to today count as entered (blank = 0 h); later weeks stay blank. Then
+        rebuild Month/Qtr/Year and Rolling."""
+        fill.fill_to_today(wb, today())
+        rolling.rebuild_rolling(wb, max(today(), rolling_until or today()))
+
+    _wb = store.load(master)
+    refresh(_wb)
+    store.save(_wb, master, backups)
+    del _wb
+    app.jinja_env.filters["hours"] = fmt_hours
+    app.jinja_env.filters["pct"] = fmt_pct
+    app.jinja_env.filters["iso_date"] = iso_date
+    app.jinja_env.globals.update(rag=output.rag, sc_groups=config.SC_GROUPS,
+                                 av_inputs=config.AV_INPUT_ROWS, av_group_sources=config.AV_GROUP_SOURCES)
+
+    def save(wb) -> bool:
+        try:
+            store.save(wb, master, backups)
+            return True
+        except store.MasterLockedError as exc:
+            flash(str(exc), "error")
+            return False
+
+    def resolve(wb, args):
+        """Week selector -> WeekCol (adds columns in memory if the week is past the last one)."""
+        ws = wb[config.SC["week"]]
+        if args.get("mode") == "date":
+            return weeks.resolve_date(ws, args.get("date", ""), wb=wb)
+        try:
+            week, year = int(args.get("week", "")), int(args.get("year", ""))
+        except ValueError:
+            raise WeekNotFound("Enter a week number and a year.") from None
+        return weeks.resolve_week(ws, week, year, wb=wb)
+
+    @app.get("/")
+    def index():
+        return redirect(url_for("week_page"))
+
+    # ---------------- Enter Week Data ----------------
+    @app.get("/week")
+    def week_page():
+        wb = store.load(master)
+        args = request.args
+        if not args.get("mode"):
+            # Open on the most recent week that has ended, showing what is saved for it.
+            done = [wc for wc in weeks.week_columns(wb[config.SC["week"]]) if wc.end <= today()]
+            if done:
+                args = {"mode": "date", "date": done[-1].end.isoformat()}
+        ctx = {"args": args, "wc": None, "values": None, "has_data": False, "today_year": today().year}
+        if args.get("mode"):
+            try:
+                wc = resolve(wb, args)
+                values = fill.read_week(wb, wc.col)
+                has_data = any(v is not None for part in values.values() for v in part.values())
+                ctx.update(wc=wc, values=values, has_data=has_data)
+            except WeekNotFound as exc:
+                flash(str(exc), "error")
+        return render_template("week.html", **ctx)
+
+    @app.post("/week")
+    def week_save():
+        form = request.form
+        wb = store.load(master)
+        try:
+            end = date.fromisoformat(form.get("end", ""))
+            wc = weeks.ensure_week(wb, end)
+            max_h = column_hours(wb[config.SC["week"]], wc.col)
+            sc = fill.parse_hours(form, "sc", config.SC_ROWS, max_h)
+            av = fill.parse_hours(form, "av", list(config.AV_INPUT_ROWS), max_h)
+        except (ValueError, WeekNotFound) as exc:
+            flash(str(exc), "error")
+            return render_template("week.html", args={"mode": "date"}, today_year=today().year,
+                                   wc=_wc_or_none(wb, form.get("end")), values=_form_values(form))
+        fill.write_week(wb, wc.col, sc, av)
+        refresh(wb)
+        if save(wb):
+            flash(f"Saved week {wc.week} (ending {wc.end:%m-%d-%Y}). Month, Qtr, Year and Rolling updated.",
+                  "success")
+        return redirect(url_for("week_page", mode="date", date=wc.end.isoformat()))
+
+    # ---------------- Downtime Entries ----------------
+    def incident_from_form(form) -> Incident:
+        try:
+            d = date.fromisoformat(form.get("date", ""))
+        except ValueError:
+            raise ValueError("Enter the incident date.") from None
+        impact = ", ".join(form.getlist("impact"))
+        if not impact:
+            raise ValueError("Choose at least one Service Impact.")
+        try:
+            duration = float(form.get("duration", ""))
+        except ValueError:
+            duration = -1
+        if duration <= 0:
+            raise ValueError("Duration must be a number of hours greater than 0.")
+        return Incident(date=d, title=form.get("title", "").strip(), impact=impact,
+                        services=", ".join(form.getlist("services")), ticket=form.get("ticket", "").strip(),
+                        priority=form.get("priority", ""), duration=duration,
+                        culpable=form.get("culpable", "").strip())
+
+    @app.get("/downtime")
+    def downtime_page():
+        wb = store.load(master)
+        incs = downtime.read_incidents(wb[config.DOWNTIME_SHEET])
+        edit_row = request.args.get("edit", type=int)
+        editing = next((i for i in incs if i.row == edit_row), None)
+        culprits = sorted({i.culpable for i in incs if i.culpable})
+        has_services = downtime.row_has_services(wb[config.DOWNTIME_SHEET], editing.row) if editing else True
+        return render_template("downtime.html", incidents=sorted(incs, key=lambda i: i.date, reverse=True),
+                               editing=editing, culprits=culprits, has_services=has_services, impacts=downtime.IMPACT_OPTIONS,
+                               priorities=downtime.PRIORITIES, services=downtime.SERVICES,
+                               clean=downtime.clean_text)
+
+    def _change_log(action):
+        wb = store.load(master)
+        try:
+            msg = action(wb[config.DOWNTIME_SHEET])
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return redirect(request.referrer or url_for("downtime_page"))
+        refresh(wb)
+        if save(wb):
+            flash(msg, "success")
+        return redirect(url_for("downtime_page"))
+
+    @app.post("/downtime")
+    def downtime_add():
+        return _change_log(lambda ws: (downtime.add_incident(ws, incident_from_form(request.form)),
+                                       "Incident added.")[1])
+
+    @app.post("/downtime/<int:row>/edit")
+    def downtime_edit(row):
+        return _change_log(lambda ws: (downtime.update_incident(ws, row, incident_from_form(request.form)),
+                                       "Incident updated.")[1])
+
+    @app.post("/downtime/<int:row>/delete")
+    def downtime_delete(row):
+        return _change_log(lambda ws: (downtime.delete_incident(ws, row), "Incident deleted.")[1])
+
+    # ---------------- SLA Output ----------------
+    @app.route("/output", methods=["GET", "POST"])
+    def output_page():
+        data = request.form if request.method == "POST" else request.args
+        ctx = {"args": data, "out": None, "today_year": today().year}
+        if data.get("mode"):
+            wb = store.load(master)
+            try:
+                wc = resolve(wb, data)
+                # Reporting a week that ends after today: Rolling must cover that week too,
+                # otherwise its blank (future) column would read as 100%.
+                refresh(wb, rolling_until=wc.end)
+                out = output.compute_output(wb, wc.end)
+                ctx["out"] = out
+                if request.method == "POST":
+                    output.write_output_sheet(wb, out, data.get("notes_av", ""), data.get("notes_sc", ""))
+                    if save(wb):
+                        flash(f"SLA Output for week {out.week_no} saved into the workbook.", "success")
+            except WeekNotFound as exc:
+                flash(str(exc), "error")
+        return render_template("output.html", **ctx)
+
+    @app.get("/download")
+    def download():
+        return send_file(master, as_attachment=True, download_name=f"SLA_Report_{today():%Y-%m-%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    return app
+
+
+def _wc_or_none(wb, end_text):
+    try:
+        return weeks.ensure_week(wb, date.fromisoformat(end_text or ""))
+    except (ValueError, WeekNotFound):
+        return None
+
+
+def _form_values(form) -> dict:
+    """Echo what the user typed back into the form after a validation error."""
+    return {"sc": {r: form.get(f"sc_{r}", "") for r in config.SC_ROWS},
+            "av": {r: form.get(f"av_{r}", "") for r in config.AV_ROWS}}
+
+
+if __name__ == "__main__":
+    create_app().run(host="127.0.0.1", port=5000, debug=False)
