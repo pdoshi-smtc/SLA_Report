@@ -79,7 +79,7 @@ def test_added_columns_keep_the_sheet_formatting(wb):
         cells = [(r, c) for cf in ws.conditional_formatting for rng in cf.sqref.ranges
                  for r in (rng.min_row, rng.max_row) for c in (rng.max_col,)]
         assert any(c == last for _, c in cells), name                    # rules reach the last column
-        assert not any(c == 66 for _, c in cells), name                  # none still stop at BN
+        assert not any(c == 109 for _, c in cells), name                  # none still stop at BN
     ws = wb[SC["week"]]
     last = weeks.week_columns(ws)[-1].col
     for row in (5, 21, 27, 37, 59):
@@ -98,13 +98,13 @@ def test_prepare_repairs_formatting_of_columns_added_earlier(wb):
     ws.cell(29, last).fill = PatternFill("solid", fgColor="FF000000")      # the black row
     shrunk = ConditionalFormattingList()                                   # rules stop at BN again
     for cf in ws.conditional_formatting:
-        parts = " ".join(f"{r.coord.split(':')[0]}:{'BN' if r.max_col == last else r.coord.split(':')[1].rstrip('0123456789')}{r.max_row}"
+        parts = " ".join(f"{r.coord.split(':')[0]}:{'DE' if r.max_col == last else r.coord.split(':')[1].rstrip('0123456789')}{r.max_row}"
                          for r in cf.sqref.ranges)
         for rule in cf.rules:
             shrunk.add(parts, rule)
     ws.conditional_formatting = shrunk
     store.prepare_workbook(wb)
-    assert (ws.cell(29, last)._style or StyleArray()) == (ws.cell(29, 65)._style or StyleArray())
+    assert (ws.cell(29, last)._style or StyleArray()) == (ws.cell(29, 108)._style or StyleArray())
     assert any(rng.max_col == last for cf in ws.conditional_formatting for rng in cf.sqref.ranges)
 
 
@@ -119,7 +119,7 @@ def test_column_definitions_do_not_overlap_or_leave_black(wb):
         spans = sorted((d.min, d.max) for d in ws.column_dimensions.values() if d.min and d.max)
         for (a1, b1), (a2, b2) in zip(spans, spans[1:]):
             assert b1 < a2, f"{name}: overlapping <col> {a1}-{b1} and {a2}-{b2}"
-        bn = _dims_covering(ws, 66)
+        bn = _dims_covering(ws, 109)
         bo = _dims_covering(ws, 67)
         assert len(bo) == len(bn) <= 1, name                            # no leftover entry on BO
         if bn:
@@ -130,7 +130,7 @@ def test_no_thick_end_bars_in_header_rows(wb):
     for name in PERIOD_SHEETS:
         ws = wb[name]
         last = weeks.week_columns(ws)[-1].col
-        for col in range(66, last):
+        for col in range(109, last):
             for row in (1, 2, 3):
                 assert ws.cell(row, col).border.right.style != "thick", f"{name} row {row} col {col}"
 
@@ -149,3 +149,25 @@ def test_new_period_columns_get_dashed_line_and_red_hours(wb):
     assert _marked(y, date(2027, 1, 1)) and _marked(y, date(2028, 1, 7))
     assert not _marked(y, date(2027, 3, 5))
     assert _marked(wb["2. Month AV and Other SA (REV)"], date(2027, 3, 5))
+
+
+def test_sheets_start_at_week_1_of_2026(wb):
+    from sla import apply
+    from sla.config import AV, FIRST_WEEK
+    assert FIRST_WEEK == date(2026, 1, 2)                      # week 1 of 2026 (Fri, contains 1 Jan 2026)
+    for name in PERIOD_SHEETS:
+        cols = weeks.week_columns(wb[name])
+        assert (cols[0].col, cols[0].end) == (2, FIRST_WEEK)
+        assert [c.end for c in cols[:2]] == [FIRST_WEEK, date(2026, 1, 9)]
+        assert weeks.find_by_date(wb[name], date(2028, 2, 25)) == cols[-1].col
+    ws_q = wb[SC["qtr"]]
+    assert ws_q.cell(2, 2).value == 1                          # week # of 1/2/2026
+    assert ws_q.cell(1, 2).value == ((date(2026, 1, 2) - date(2026, 1, 1)).days + 1) * 24  # fresh quarter start
+    assert "B5" in ws_q.cell(37, 2).value and "B1" in ws_q.cell(37, 2).value   # availability of own column
+    with pytest.raises(WeekNotFound):                          # 2025 incidents have no week column now
+        weeks.find_by_date(wb[SC["week"]], date(2025, 6, 13))
+    apply.rebuild_from_log(wb, date(2026, 12, 19))
+    nam_col = weeks.find_by_date(wb[AV["week"]], date(2026, 2, 13))
+    assert wb[AV["week"]].cell(19, nam_col).value == 2.8       # Carrier+ NAM incident of 2/11/2026 in its week
+    es1_col = weeks.find_by_date(wb[SC["week"]], date(2026, 11, 6))
+    assert wb[SC["week"]].cell(9, es1_col).value == 0.25

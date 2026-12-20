@@ -8,12 +8,12 @@ from sla.weeks import WeekCol, WeekNotFound
 
 
 def test_resolve_week_2026_45(wb):
-    assert weeks.resolve_week(wb[SC["week"]], 45, 2026) == WeekCol(50, 45, date(2026, 11, 6))
+    assert weeks.resolve_week(wb[SC["week"]], 45, 2026) == WeekCol(46, 45, date(2026, 11, 6))
 
 
 def test_resolve_week_repeated_numbers(wb):
-    assert weeks.resolve_week(wb[SC["week"]], 49, 2025).col == 2
-    assert weeks.resolve_week(wb[SC["week"]], 49, 2026).col == 54
+    assert weeks.resolve_week(wb[SC["week"]], 10, 2026).col == 11
+    assert weeks.resolve_week(wb[SC["week"]], 10, 2027).col == 63
 
 
 def test_resolve_week_year_boundary(wb):
@@ -21,7 +21,7 @@ def test_resolve_week_year_boundary(wb):
 
 
 def test_resolve_date_inside_week(wb):
-    assert weeks.resolve_date(wb[SC["week"]], "11-04-2026").col == 50
+    assert weeks.resolve_date(wb[SC["week"]], "11-04-2026").col == 46
     assert weeks.resolve_date(wb[SC["week"]], "12-19-2026").end == date(2026, 12, 25)
 
 
@@ -36,9 +36,9 @@ def test_resolve_errors(wb, call):
 
 
 def test_column_hours(wb):
-    assert hours.column_hours(wb[SC["week"]], 50) == 168
-    assert hours.column_hours(wb[SC["month"]], 50) == 144
-    assert hours.column_hours(wb[SC["qtr"]], 50) == 888
-    assert hours.column_hours(wb[SC["year"]], 50) == 7440
-    assert hours.column_hours(wb[SC["rolling"]], 50) == 8760
-    assert hours.column_hours(wb[AV["month"]], 50) == 144
+    assert hours.column_hours(wb[SC["week"]], 46) == 168
+    assert hours.column_hours(wb[SC["month"]], 46) == 144
+    assert hours.column_hours(wb[SC["qtr"]], 46) == 888
+    assert hours.column_hours(wb[SC["year"]], 46) == 7440
+    assert hours.column_hours(wb[SC["rolling"]], 46) == 8760
+    assert hours.column_hours(wb[AV["month"]], 46) == 144

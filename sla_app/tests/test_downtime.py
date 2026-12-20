@@ -52,3 +52,16 @@ def test_add_update_delete_roundtrip(wb):
     assert [i for i in downtime.read_incidents(ws) if i.row == row][0].duration == 1.5
     downtime.delete_incident(ws, row)
     assert len(downtime.read_incidents(ws)) == 12
+
+
+def test_remove_incidents_before_drops_whole_2025_table(wb):
+    from sla.config import DOWNTIME_SHEET
+    ws = wb[DOWNTIME_SHEET]
+    before = len(downtime.read_incidents(ws))
+    removed = downtime.remove_incidents_before(ws, date(2026, 1, 1))
+    after = downtime.read_incidents(ws)
+    assert removed == before - len(after)
+    assert all(i.date >= date(2026, 1, 1) for i in after)
+    headers = [r for r in range(1, ws.max_row + 1) if downtime.clean_text(ws.cell(r, 2).value) == "DATE"]
+    assert len(headers) == 1                                # the 2025 table's header is gone too
+    assert "2026" in str(ws.cell(headers[0], 3).value)

@@ -1,5 +1,5 @@
 """Sheet names, row maps and business constants for the SLA workbook."""
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1]
@@ -61,7 +61,8 @@ AV_AVAIL_ROWS = range(33, 53)
 GREEN_MIN = 0.9994
 ORANGE_MIN = 0.9989
 PREMIUM_ROLLING_START = date(2026, 8, 1)
-COVERAGE_START = date(2025, 11, 29)
+FIRST_WEEK = date(2026, 1, 2)  # first week column: week 1 of 2026 (Fri, the week containing 1 Jan 2026)
+COVERAGE_START = FIRST_WEEK - timedelta(days=6)  # incidents before this have no week column
 TEMPLATE_WEEK = date(2027, 2, 26)  # last column of the original workbook (BN): the look to copy
 LAST_WEEK = date(2028, 2, 25)  # master is pre-built through the last week of Feb 2028
 

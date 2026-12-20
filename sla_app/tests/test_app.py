@@ -37,8 +37,8 @@ def test_week_post_saves_and_updates_rolling(client, master):
     assert r.status_code == 200
     assert "Saved" in r.get_data(as_text=True)
     wb = store.load(master)
-    assert wb[SC["week"]].cell(5, 55).value == 2.0
-    assert wb[SC["rolling"]].cell(5, 55).value >= 2.0
+    assert wb[SC["week"]].cell(5, 51).value == 2.0
+    assert wb[SC["rolling"]].cell(5, 51).value >= 2.0
 
 
 def test_week_post_rejects_bad_hours(client, master):

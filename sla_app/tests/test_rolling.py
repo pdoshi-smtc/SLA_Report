@@ -16,7 +16,7 @@ def _val(wb, sheet, row, end):
 
 def test_rolling_first_column_from_log(wb):
     rolling.rebuild_rolling(wb, TODAY)
-    d = date(2025, 12, 5)
+    d = date(2026, 1, 2)                                   # the sheet's first column now
     assert _val(wb, SC["rolling"], 5, d) == 3.45
     assert _val(wb, SC["rolling"], 9, d) == 8.43
     assert _val(wb, SC["rolling"], 23, d) == 5.78

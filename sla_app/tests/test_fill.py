@@ -12,12 +12,12 @@ def _zeros():
 
 def test_rebuild_periods_matches_existing_year(wb):
     for name in (SC["year"], SC["month"]):
-        wb[name].cell(9, 50).value = None
-    wb[AV["year"]].cell(12, 50).value = None
+        wb[name].cell(9, 46).value = None
+    wb[AV["year"]].cell(12, 46).value = None
     fill.rebuild_periods(wb)
-    assert wb[SC["year"]].cell(9, 50).value == 2.33
-    assert wb[SC["month"]].cell(9, 50).value == 0.33
-    assert wb[AV["year"]].cell(12, 50).value == 2.11
+    assert wb[SC["year"]].cell(9, 46).value == 2.33
+    assert wb[SC["month"]].cell(9, 46).value == 0.33
+    assert wb[AV["year"]].cell(12, 46).value == 2.11
 
 
 def test_month_restarts_on_new_month(wb):
@@ -91,10 +91,10 @@ def test_write_week_rounds_and_fills_av(wb):
     sc, av = _zeros()
     sc[9] = 0.123456
     av[20] = 6
-    fill.write_week(wb, 55, sc, av)
-    assert wb[SC["week"]].cell(9, 55).value == 0.1235
-    assert wb[AV["week"]].cell(12, 55).value == round(0.123456 / 3, 4)
-    assert wb[AV["week"]].cell(20, 55).value == 6.0
-    assert wb[SC["month"]].cell(9, 55).value is not None
-    assert fill.read_week(wb, 55)["sc"][9] == 0.1235
-    assert fill.read_week(wb, 55)["av"][20] == 6.0
+    fill.write_week(wb, 98, sc, av)
+    assert wb[SC["week"]].cell(9, 98).value == 0.1235
+    assert wb[AV["week"]].cell(12, 98).value == round(0.123456 / 3, 4)
+    assert wb[AV["week"]].cell(20, 98).value == 6.0
+    assert wb[SC["month"]].cell(9, 98).value is not None
+    assert fill.read_week(wb, 98)["sc"][9] == 0.1235
+    assert fill.read_week(wb, 98)["av"][20] == 6.0

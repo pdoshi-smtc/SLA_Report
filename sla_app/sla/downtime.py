@@ -95,6 +95,52 @@ def read_incidents(ws) -> list[Incident]:
     return incs
 
 
+def remove_incidents_before(ws, cutoff: date) -> int:
+    """Delete every Downtime Entries row dated before `cutoff`. If that empties a whole table
+    (e.g. the 2025 table), its header and any other row in it (such as an "Average" summary
+    row) are deleted too. Returns how many incidents were removed."""
+    tables = _tables(ws)
+    bounds = [(hr, (tables[i + 1][0] - 1) if i + 1 < len(tables) else ws.max_row)
+              for i, (hr, _) in enumerate(tables)]
+    removed = 0
+    for start, end in reversed(bounds):          # later tables first: earlier row numbers stay valid
+        dated = [(r, d) for r in range(start, end + 1) if (d := _as_date(ws.cell(r, 2).value)) is not None]
+        old_rows = [r for r, d in dated if d < cutoff]
+        if not old_rows:
+            continue
+        removed += sum(1 for i in read_incidents(ws) if i.row in old_rows)
+        if len(old_rows) == len(dated):           # every dated row in the table is old: drop it whole
+            ws.delete_rows(start, end - start + 1)
+        else:
+            for r in sorted(old_rows, reverse=True):
+                ws.delete_rows(r, 1)
+    return removed
+
+
+def tidy_impact(text) -> str:
+    """Bulleted / multi-line Service Impact -> one comma-separated line, no bullets."""
+    s = str(text or "").replace("\u2022", "\n").replace("\r", "\n")
+    parts = [x.strip(" -\t") for x in s.split("\n")]
+    return ", ".join(x for x in parts if x)
+
+
+def tidy_impacts(ws) -> int:
+    """Rewrite every bulleted Service Impact cell in Downtime Entries; returns how many."""
+    n = 0
+    cols = {"impact": 4}
+    for r in range(1, ws.max_row + 1):
+        if clean_text(ws.cell(r, 2).value) == "DATE":
+            cols = _header_map(ws, r)
+            continue
+        if "impact" not in cols:
+            continue
+        c = ws.cell(r, cols["impact"])
+        if isinstance(c.value, str) and ("\u2022" in c.value or "\n" in c.value.strip()):
+            c.value = tidy_impact(c.value)
+            n += 1
+    return n
+
+
 def _services(inc) -> tuple[bool, bool, bool]:
     t = clean_text(inc.services)
     flags = ("DATA" in t, "SMS" in t, "VOICE" in t)

@@ -41,7 +41,7 @@ def test_saved_workbook_carries_calculated_values(master, tmp_path):
 def test_fresh_master_already_carries_values(master):
     wv = openpyxl.load_workbook(master, data_only=True)
     assert wv[SC["week"]]["B37"].value == pytest.approx(1.0)
-    assert wv[SC["month"]]["C1"].value == 120 + 168
+    assert wv[SC["month"]]["C1"].value == 48 + 168
 
 
 def test_fill_to_today_zero_fills_past_weeks_only(wb):
@@ -71,4 +71,4 @@ def test_future_weeks_show_blank_availability(master, tmp_path):
     wv = openpyxl.load_workbook(master, data_only=True)
     assert wv[SC["week"]].cell(37, future).value is None
     assert wv[SC["week"]].cell(33, future).value is None
-    assert wv[SC["week"]]["B37"].value == pytest.approx(1.0)
+    assert wv[SC["week"]]["AS37"].value == pytest.approx(1.0)

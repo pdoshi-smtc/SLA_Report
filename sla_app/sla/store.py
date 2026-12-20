@@ -8,7 +8,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter
 
-from . import cache, config
+from . import cache, config, downtime
 
 
 class MasterLockedError(Exception):
@@ -45,6 +45,13 @@ def prepare_workbook(wb) -> None:
     # Every availability cell is "1 - downtime / hours" of its own column. Rewriting them all to
     # that form repairs the source's broken ones (Premium row 46 on Month/Year AV divided by the
     # week #; Month SC X55 pointed at the previous column's date).
+    from .extend import ensure_first_week
+    added_before = ensure_first_week(wb, config.FIRST_WEEK)   # weeks back to the oldest incident
+    if added_before:      # the new (empty) weeks get the hours of the incidents logged in them
+        from . import apply
+        for inc in downtime.read_incidents(wb[config.DOWNTIME_SHEET]):
+            if config.COVERAGE_START <= inc.date and apply.week_end_for(inc.date) < added_before:
+                apply.apply_incident(wb, inc, +1)
     for sheets, rows, avail, offset in ((config.SC, config.SC_ROWS, config.SC_AVAIL_ROWS, 32),
                                         (config.AV, config.AV_ROWS, config.AV_AVAIL_ROWS, 29)):
         for name in sheets.values():
@@ -79,6 +86,7 @@ def prepare_workbook(wb) -> None:
     first = [wb[n] for n in order if n in wb.sheetnames]
     wb._sheets = first + [ws for ws in wb._sheets if ws not in first]
     wb.active = 0
+    downtime.tidy_impacts(wb[config.DOWNTIME_SHEET])   # no bullets in Service Impact
     # Sheet colour rules: the yellow "between 0.9989 and 0.9993" rule left 99.93%-99.94% uncoloured.
     for name in config.PERIOD_SHEETS:
         for cf in wb[name].conditional_formatting:
