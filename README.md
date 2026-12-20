@@ -7,8 +7,8 @@ entering downtime, rolling up Month/Qtr/Year/Rolling 12 Months, and generating t
 
 - **`sla_app/`** — the Flask web app. See [`sla_app/README.md`](sla_app/README.md) for how to
   run it, its pages, and its tests.
-- **`2026 SLA Report Spreadsheet_test1.xlsm`** — the original workbook, used to seed a new
-  master on first run. Kept for reference; the app never changes it.
+- **`sla_app/data/master.xlsx`** — the current SLA Report workbook. This is the app's live,
+  working master, tracked here as the up-to-date reference copy.
 
 ## Quick start
 

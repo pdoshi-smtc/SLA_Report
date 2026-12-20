@@ -3,8 +3,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1]
-PROJECT_DIR = APP_DIR.parent
-SOURCE_XLSM = PROJECT_DIR / "2026 SLA Report Spreadsheet_test1.xlsm"
+# Used only to build data/master.xlsx the first time (store.init_master is a no-op once it
+# exists, which it does here - the repo tracks the current master as the live reference copy).
+SOURCE_XLSM = APP_DIR / "tests" / "fixtures" / "sample.xlsm"
 DATA_DIR = APP_DIR / "data"
 MASTER_PATH = DATA_DIR / "master.xlsx"
 BACKUP_DIR = DATA_DIR / "backups"
