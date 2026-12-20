@@ -56,5 +56,27 @@ def apply_incident(wb, inc, sign: int) -> None:
         av_ws.cell(row, col).number_format = config.FMT_HOURS
 
 
+def rebuild_from_log(wb, today: date) -> int:
+    """Throw away every week's hours and rebuild them from all Downtime Entries.
+
+    Weeks up to today with no incident become 0; later weeks stay blank unless an incident
+    falls in them. Returns how many incidents were applied. Callers rebuild the periods."""
+    from .downtime import read_incidents  # local: downtime imports nothing from here
+    from .fill import fill_to_today
+    from .weeks import week_columns
+
+    sc_ws, av_ws = wb[config.SC["week"]], wb[config.AV["week"]]
+    for wc in week_columns(sc_ws):
+        for r in config.SC_ROWS:
+            sc_ws.cell(r, wc.col).value = None
+        for r in config.AV_ROWS:
+            av_ws.cell(r, wc.col).value = None
+    incidents = [i for i in read_incidents(wb[config.DOWNTIME_SHEET]) if i.date >= config.COVERAGE_START]
+    for inc in incidents:
+        apply_incident(wb, inc, +1)
+    fill_to_today(wb, today)
+    return len(incidents)
+
+
 def incidents_in_week(incidents, end: date) -> list:
     return [i for i in incidents if end - timedelta(days=6) <= i.date <= end]

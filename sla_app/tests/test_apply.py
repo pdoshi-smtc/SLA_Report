@@ -83,3 +83,17 @@ def test_week_contributions_lists_rows(ready):
     rows = apply.contributions(_inc("ES1, Carrier+ NAM", 0.3, "Data"))
     assert ("ESSENTIALS1 DATA", 0.3) in rows
     assert ("Carrier+ NAM", 0.3) in rows
+
+
+def test_rebuild_from_log_replaces_week_hours_with_all_incidents(ready):
+    from sla.config import DOWNTIME_SHEET
+    from sla.downtime import add_incident
+    ws_sc = ready[SC["week"]]
+    col = weeks.find_by_date(ws_sc, WEEK_END)
+    ws_sc.cell(5, col).value = 9.0                       # a wrong hand-typed value
+    add_incident(ready[DOWNTIME_SHEET], _inc("ES1", 0.5, "Data"))
+    add_incident(ready[DOWNTIME_SHEET], _inc("ES1", 0.25, "Data", d=date(2026, 12, 14)))
+    apply.rebuild_from_log(ready, date(2026, 12, 19))
+    assert _cell(ready, SC["week"], 9) == 0.75           # both incidents of the week
+    assert _cell(ready, SC["week"], 5) == 0               # wrong value replaced
+    assert _cell(ready, AV["week"], 12) == round(0.75 / 3, 4)

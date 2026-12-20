@@ -120,6 +120,58 @@ def _new_month(end: date, previous_end: date) -> bool:
     return (end.year, end.month) != (previous_end.year, previous_end.month)
 
 
+def _red_hours(end: date, previous_end: date, period: str) -> bool:
+    """Red HOURS where this sheet's hours restart (new month / quarter / year)."""
+    return _period_start(end, period) != _period_start(previous_end, period)
+
+
+def _dashed(end: date, previous_end: date, period: str) -> bool:
+    """Dashed lines where the sheet's own period starts: new month / quarter / year."""
+    return _period_start(end, period) != _period_start(previous_end, period)
+
+
+def _clear_stray_dashes(ws, keep: set[int]) -> None:
+    """Any dashed cell edge outside the period-start columns (and their neighbours' touching
+    edges) goes back to the ordinary column (BM) look."""
+    normal, _ = _template_cols(ws)
+    if normal is None:
+        return
+    last_col = week_columns(ws)[-1].col
+    for row in range(1, _last_row(ws) + 1):
+        nb = ws.cell(row, normal).border
+        for col in range(2, last_col + 2):
+            c = ws.cell(row, col)
+            b = c.border
+            left, right = b.left, b.right
+            if left.style == "mediumDashed" and col not in keep and (col - 1) not in keep:
+                left = copy(nb.left)
+            if right.style == "mediumDashed" and col not in keep and (col + 1) not in keep:
+                right = copy(nb.right)
+            if left is not b.left or right is not b.right:
+                c.border = Border(left=left, right=right, top=b.top, bottom=b.bottom)
+
+
+def unmark_period_start(ws, col: int) -> None:
+    """Undo mark_period_start/mark_hours_restart: sides, neighbour edges and HOURS fill
+    back to the ordinary column (BM) look."""
+    normal, _ = _template_cols(ws)
+    if normal is None:
+        return
+    for row in range(1, _last_row(ws) + 1):
+        nb = ws.cell(row, normal).border
+        c = ws.cell(row, col)
+        b = c.border
+        c.border = Border(left=copy(nb.left), right=copy(nb.right), top=b.top, bottom=b.bottom)
+        if col > 2:
+            p = ws.cell(row, col - 1)
+            pb = p.border
+            p.border = Border(left=pb.left, right=copy(nb.right), top=pb.top, bottom=pb.bottom)
+        n = ws.cell(row, col + 1)
+        nb2 = n.border
+        n.border = Border(left=copy(nb.left), right=nb2.right, top=nb2.top, bottom=nb2.bottom)
+    ws.cell(1, col).fill = copy(ws.cell(1, normal).fill)
+
+
 def style_column(ws, col: int, period: str, previous_end: date) -> None:
     """Give an added column the look of an ordinary original column (BM), plus the new-period
     mark on Month/Qtr/Year sheets when this column starts a new month/quarter/year."""
@@ -131,10 +183,10 @@ def style_column(ws, col: int, period: str, previous_end: date) -> None:
     end = ws.cell(3, col).value
     end = end.date() if hasattr(end, "date") else end
     if period in ("month", "qtr", "year"):
-        if _new_month(end, previous_end):
-            mark_period_start(ws, col)                  # dashed lines at every new month
-        if _period_start(end, period) != _period_start(previous_end, period):
-            mark_hours_restart(ws, col)                 # red HOURS where this sheet's hours restart
+        if _dashed(end, previous_end, period):
+            mark_period_start(ws, col)
+        if _red_hours(end, previous_end, period):
+            mark_hours_restart(ws, col)
 
 
 def _tidy_column_dims(ws, template: int, last: int) -> None:
@@ -188,8 +240,15 @@ def restyle_added_columns(wb) -> None:
                     style_column(ws, wc.col, period, previous_end=cols[i - 1].end)
             _extend_conditional_formatting(ws, end, cols[-1].col)
         if period in ("month", "qtr", "year"):          # original columns too
-            for prev_wc, wc in zip(cols, cols[1:]):
-                if _new_month(wc.end, prev_wc.end):
+            pairs = list(zip(cols, cols[1:]))
+            for prev_wc, wc in pairs:                   # month-only marks left on Qtr sheets
+                if _new_month(wc.end, prev_wc.end) and not _dashed(wc.end, prev_wc.end, period):
+                    unmark_period_start(ws, wc.col)
+            for prev_wc, wc in pairs:
+                if _dashed(wc.end, prev_wc.end, period):
                     mark_period_start(ws, wc.col)
-                if _period_start(wc.end, period) != _period_start(prev_wc.end, period):
+            unmark_period_start(ws, cols[0].col)        # first week column: no red, no dashes
+            if period in ("qtr", "year"):
+                _clear_stray_dashes(ws, {wc.col for p, wc in pairs if _dashed(wc.end, p.end, period)})
+                if _red_hours(wc.end, prev_wc.end, period):
                     mark_hours_restart(ws, wc.col)

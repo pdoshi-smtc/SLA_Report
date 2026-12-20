@@ -179,7 +179,9 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
             inc = incident_from_form(request.form)
             downtime.add_incident(ws, inc)
             apply.apply_incident(wb, inc, +1)
-            return "Incident added and its hours put into that week."
+            wk = apply.week_end_for(inc.date)
+            return (f"Incident logged in Downtime Entries. Its hours were added to the week ending "
+                    f"{wk:%m-%d-%Y} and Month, Qtr, Year and Rolling 12 Months were updated.")
         return _change_log(act)
 
     @app.post("/downtime/<int:row>/edit")
@@ -199,6 +201,16 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
             downtime.delete_incident(ws, row)
             apply.apply_incident(wb, old, -1)
             return "Incident deleted and its hours taken out of that week."
+        return _change_log(act)
+
+    @app.post("/downtime/rebuild")
+    def downtime_rebuild():
+        def act(wb, ws):
+            n = apply.rebuild_from_log(wb, today())
+            total = len(downtime.read_incidents(ws))
+            return (f"Rebuilt from all {total} incident(s) in Downtime Entries: {n} put into their weeks, "
+                    f"{total - n} dated before {config.COVERAGE_START:%m-%d-%Y} (no week column) counted in "
+                    "Rolling 12 Months only. Month, Qtr, Year and Rolling 12 Months updated.")
         return _change_log(act)
 
     # ---------------- SLA Output ----------------

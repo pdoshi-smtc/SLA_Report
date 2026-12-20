@@ -16,4 +16,15 @@
      same names and row layout. Close the master in Excel before uploading.</p>
 </section>
 
+<section class="card">
+  <h2>Rebuild all weeks from Downtime Entries</h2>
+  <p class="lead">Use this after uploading a workbook whose week hours are all 0 or wrong. Every week's hours
+     are thrown away and rebuilt from all the incidents in Downtime Entries (weeks with no incident become 0),
+     then Month, Qtr, Year and Rolling 12 Months are recalculated. The master is backed up first.</p>
+  <form method="post" action="{{ url_for('downtime_rebuild') }}" style="display:inline"
+          onsubmit="return confirm('Rebuild ALL week hours from the incidents in Downtime Entries? Hours typed on Enter Week Data will be replaced. A backup is made first.');">
+      <button class="btn" type="submit" title="Recalculate every week, Month, Qtr, Year and Rolling 12 Months from all logged incidents">Rebuild all weeks from incidents</button>
+</form>
+</section>
+
 {% endblock %}

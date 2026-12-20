@@ -170,3 +170,14 @@ def test_week_page_lists_that_weeks_incidents(client):
     assert "ESSENTIALS1 DATA" in html and "0.5" in html
     other = client.get("/week?mode=date&date=2026-12-09").get_data(as_text=True)
     assert "Sparkle ES1 data drop" not in other
+
+
+def test_rebuild_button_fills_weeks_from_existing_incidents(client, master):
+    assert "Rebuild all weeks from incidents" in client.get("/downtime").get_data(as_text=True)
+    assert "Rebuild all weeks from incidents" in client.get("/workbook").get_data(as_text=True)
+    r = client.post("/downtime/rebuild", follow_redirects=True)
+    assert "Rebuilt from all 12 incident(s)" in r.get_data(as_text=True)
+    nov6 = date(2026, 11, 6)                                 # log has ES1 Data 0.25 h on 11-03
+    assert _week_cell(master, SC["week"], 9, nov6) == 0.25
+    assert _week_cell(master, SC["month"], 9, nov6) == pytest.approx(0.25)
+    assert _week_cell(master, SC["rolling"], 9, nov6) >= 0.25
