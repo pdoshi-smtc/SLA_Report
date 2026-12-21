@@ -7,7 +7,7 @@ from pathlib import Path
 import openpyxl
 from flask import Flask, flash, redirect, render_template, request, send_file, url_for
 
-from sla import apply, config, downtime, fill, output, rolling, store, weeks
+from sla import apply, comments, config, downtime, fill, output, rolling, store, weeks
 from sla.downtime import Incident
 from sla.hours import column_hours
 from sla.weeks import WeekNotFound
@@ -40,9 +40,10 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
 
     def refresh(wb, rolling_until=None):
         """Weeks up to today count as entered (blank = 0 h); later weeks stay blank. Then
-        rebuild Month/Qtr/Year and Rolling."""
+        rebuild Month/Qtr/Year and Rolling, and refresh every downtime cell's comment."""
         fill.fill_to_today(wb, today())
         rolling.rebuild_rolling(wb, max(today(), rolling_until or today()))
+        comments.apply_comments(wb)
 
     _wb = store.load(master)
     refresh(_wb)
