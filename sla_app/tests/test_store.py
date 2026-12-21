@@ -93,3 +93,16 @@ def test_save_locked_raises_friendly(master, tmp_path, monkeypatch):
         store.save(wb, master, tmp_path / "backups")
     assert master.read_bytes() == original
     assert not list(tmp_path.glob("*.tmp.xlsx"))
+
+
+def test_prepare_removes_round_to_100_percent_display_rule(wb):
+    """The original workbook rounded any availability above 99.99% to a plain "100%" display
+    via a conditional-format override. The app shows full precision instead."""
+    from sla.config import PERIOD_SHEETS
+    for name in PERIOD_SHEETS:
+        for cf in wb[name].conditional_formatting:
+            for rule in cf.rules:
+                is_the_rule = (rule.type == "cellIs" and rule.operator == "greaterThan"
+                               and list(rule.formula or []) == ["0.9999"]
+                               and rule.dxf and rule.dxf.numFmt and rule.dxf.numFmt.formatCode == "0%")
+                assert not is_the_rule, f"{name} still rounds >99.99% to 100%"

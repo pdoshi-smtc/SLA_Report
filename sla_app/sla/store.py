@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import openpyxl
+from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.utils import get_column_letter
 
 from . import cache, config, downtime
@@ -93,6 +94,19 @@ def prepare_workbook(wb) -> None:
             for rule in cf.rules:
                 if rule.type == "cellIs" and rule.operator == "between" and list(rule.formula) == ["0.9989", "0.9993"]:
                     rule.formula = ["0.9989", "0.99939999"]
+    # The original workbook rounded any availability over 99.99% to a plain "100%" display (a
+    # conditional-format rule overriding the cell's own 0.0000% format with "0%"). Drop that
+    # override so every availability cell always shows its full 4 decimal places.
+    for name in config.PERIOD_SHEETS:
+        ws = wb[name]
+        rebuilt = ConditionalFormattingList()
+        for cf in ws.conditional_formatting:
+            for rule in cf.rules:
+                if not (rule.type == "cellIs" and rule.operator == "greaterThan"
+                        and list(rule.formula or []) == ["0.9999"]
+                        and rule.dxf and rule.dxf.numFmt and rule.dxf.numFmt.formatCode == "0%"):
+                    rebuilt.add(str(cf.sqref), rule)
+        ws.conditional_formatting = rebuilt
 
 
 def load(path: Path):
