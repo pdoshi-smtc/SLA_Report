@@ -1,7 +1,7 @@
 """SLA Output: availability for a week across Week/MTD/QTD/YTD/Rolling (port of Generate_SLA_Downtime,
 with the RAG gap fixed and 4-decimal percentages)."""
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
@@ -91,11 +91,25 @@ def _fill(color):
     return PatternFill("solid", fgColor=color)
 
 
+def last_output_date(wb) -> date | None:
+    """The week-ending date the SLA Output sheet currently shows, or None if it hasn't been
+    generated yet. Used to reopen the page on whatever was last searched."""
+    if config.OUTPUT_SHEET not in wb.sheetnames:
+        return None
+    v = wb[config.OUTPUT_SHEET].cell(1, 7).value
+    if isinstance(v, datetime):
+        return v.date()
+    return v if isinstance(v, date) else None
+
+
 def write_output_sheet(wb, out: Output, notes_av: str, notes_sc: str) -> None:
     if config.OUTPUT_SHEET in wb.sheetnames:
         del wb[config.OUTPUT_SHEET]
     ws = wb.create_sheet(config.OUTPUT_SHEET, 0)
     wb.active = 0
+    ws.cell(1, 7).value = out.end                          # week-ending date, for "reopen last search"
+    ws.cell(1, 7).number_format = "mm-dd-yyyy"
+    ws.cell(1, 7).font = Font(name="Calibri", size=8, color="FF999999")
 
     headers = ["SOLUTIONS / SERVICES", f"Week {out.week_no}", "Month to Date", "Qtr to Date",
                "Year to Date", "Rolling 12 Months"]

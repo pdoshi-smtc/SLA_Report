@@ -217,6 +217,11 @@ def create_app(master: Path = config.MASTER_PATH, source: Path = config.SOURCE_X
     @app.route("/output", methods=["GET", "POST"])
     def output_page():
         data = request.form if request.method == "POST" else request.args
+        if request.method == "GET" and not data.get("mode"):
+            # Reopen whatever week/date was last generated, instead of an empty form.
+            last = output.last_output_date(store.load(master))
+            if last is not None:
+                data = {"mode": "date", "date": last.isoformat()}
         ctx = {"args": data, "out": None, "today_year": today().year}
         if data.get("mode"):
             wb = store.load(master)

@@ -50,3 +50,9 @@ def test_write_output_sheet_formats_and_colours(wb, out):
     output.write_output_sheet(wb, out, "Custom AV note", "")
     assert [s.title for s in wb.worksheets].count("SLA Output") == 1
     assert "Custom AV note" in wb.worksheets[0]["A31"].value
+
+
+def test_write_output_sheet_remembers_the_date(wb, out):
+    assert output.last_output_date(wb) is None            # nothing generated yet
+    output.write_output_sheet(wb, out, "", "")
+    assert output.last_output_date(wb) == END

@@ -71,6 +71,14 @@ def test_output_post_writes_sheet(client, master):
     assert store.load(master).worksheets[0].title == "SLA Output"
 
 
+def test_output_page_reopens_last_generated_week(client):
+    assert "99.9345%" not in client.get("/output").get_data(as_text=True)  # nothing generated yet
+    client.post("/output", data={"mode": "date", "date": "11-06-2026", "notes_av": "", "notes_sc": ""})
+    html = client.get("/output").get_data(as_text=True)
+    assert "99.9345%" in html
+    assert "11-06-2026" in html
+
+
 def test_output_for_week_ending_after_today_includes_rolling(client, master):
     client.post("/week", data={"end": "2026-12-25", "sc_9": "2"}, follow_redirects=True)
     client.post("/output", data={"mode": "date", "date": "12-25-2026"})
